@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="org.datagear.management.domain.AiGenRecordEntity">
+
+	<insert id="insert">
+		INSERT INTO DATAGEAR_AI_GEN_RECORD
+			(
+			AIGR_ID, AIGR_TYPE, AIGR_PROVIDER_ID,
+			AIGR_SCHEMA_ID, AIGR_USER_ID, AIGR_PROMPT,
+			AIGR_TABLE_CONTEXT, AIGR_DIALECT, AIGR_RESULT,
+			AIGR_ADOPTED, AIGR_ERROR, AIGR_COST_MS,
+			AIGR_CREATE_TIME
+			)
+		VALUES
+			(
+			#{entity.id}, #{entity.type}, #{entity.providerId, jdbcType=VARCHAR},
+			#{entity.schemaId, jdbcType=VARCHAR}, #{entity.userId, jdbcType=VARCHAR}, #{entity.prompt, jdbcType=VARCHAR},
+			#{entity.tableContext, jdbcType=VARCHAR}, #{entity.dialect, jdbcType=VARCHAR}, #{entity.result, jdbcType=VARCHAR},
+			#{entity.adopted, jdbcType=VARCHAR}, #{entity.error, jdbcType=VARCHAR}, #{entity.costMs},
+			#{entity.createTime}
+			)
+	</insert>
+
+	<update id="update">
+		UPDATE DATAGEAR_AI_GEN_RECORD SET
+			AIGR_TYPE = #{entity.type},
+			AIGR_PROVIDER_ID = #{entity.providerId, jdbcType=VARCHAR},
+			AIGR_SCHEMA_ID = #{entity.schemaId, jdbcType=VARCHAR},
+			AIGR_USER_ID = #{entity.userId, jdbcType=VARCHAR},
+			AIGR_PROMPT = #{entity.prompt, jdbcType=VARCHAR},
+			AIGR_TABLE_CONTEXT = #{entity.tableContext, jdbcType=VARCHAR},
+			AIGR_DIALECT = #{entity.dialect, jdbcType=VARCHAR},
+			AIGR_RESULT = #{entity.result, jdbcType=VARCHAR},
+			AIGR_ADOPTED = #{entity.adopted, jdbcType=VARCHAR},
+			AIGR_ERROR = #{entity.error, jdbcType=VARCHAR},
+			AIGR_COST_MS = #{entity.costMs}
+		WHERE
+			AIGR_ID = #{entity.id}
+	</update>
+
+	<update id="updateAdopted">
+		UPDATE DATAGEAR_AI_GEN_RECORD SET
+			AIGR_ADOPTED = #{adopted, jdbcType=VARCHAR}
+		WHERE
+			AIGR_ID = #{id}
+	</update>
+
+	<delete id="deleteById">
+		DELETE FROM DATAGEAR_AI_GEN_RECORD
+		WHERE
+			AIGR_ID = #{id}
+	</delete>
+
+	<select id="getById" resultType="org.datagear.management.domain.AiGenRecordEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			T.${_iq_}id${_iq_} = #{id}
+	</select>
+
+	<select id="getAll" resultType="org.datagear.management.domain.AiGenRecordEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		<include refid="common.queryOrder" />
+	</select>
+
+	<select id="query" resultType="org.datagear.management.domain.AiGenRecordEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+		<choose>
+			<when test="queryOrder != null">
+				ORDER BY ${queryOrder}
+			</when>
+			<otherwise>
+				ORDER BY T.${_iq_}createTime${_iq_} DESC
+			</otherwise>
+		</choose>
+	</select>
+
+	<select id="pagingQueryCount" resultType="int">
+		SELECT
+			COUNT(*)
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+	</select>
+
+	<select id="pagingQuery" resultType="org.datagear.management.domain.AiGenRecordEntity">
+		<include refid="common.pagingQueryHead" />
+			SELECT
+				T.*
+			FROM
+				(<include refid="queryView" />) T
+			WHERE
+				<include refid="queryCondition" />
+			<choose>
+				<when test="queryOrder != null">
+					ORDER BY ${queryOrder}
+				</when>
+				<otherwise>
+					ORDER BY T.${_iq_}createTime${_iq_} DESC
+				</otherwise>
+			</choose>
+		<include refid="common.pagingQueryFoot" />
+	</select>
+
+	<sql id="queryView">
+		SELECT
+			A.AIGR_ID AS ${_iq_}id${_iq_},
+			A.AIGR_TYPE AS ${_iq_}type${_iq_},
+			A.AIGR_PROVIDER_ID AS ${_iq_}providerId${_iq_},
+			A.AIGR_SCHEMA_ID AS ${_iq_}schemaId${_iq_},
+			A.AIGR_USER_ID AS ${_iq_}userId${_iq_},
+			A.AIGR_PROMPT AS ${_iq_}prompt${_iq_},
+			A.AIGR_TABLE_CONTEXT AS ${_iq_}tableContext${_iq_},
+			A.AIGR_DIALECT AS ${_iq_}dialect${_iq_},
+			A.AIGR_RESULT AS ${_iq_}result${_iq_},
+			A.AIGR_ADOPTED AS ${_iq_}adopted${_iq_},
+			A.AIGR_ERROR AS ${_iq_}error${_iq_},
+			A.AIGR_COST_MS AS ${_iq_}costMs${_iq_},
+			A.AIGR_CREATE_TIME AS ${_iq_}createTime${_iq_}
+		FROM
+			DATAGEAR_AI_GEN_RECORD A
+	</sql>
+
+	<sql id="queryCondition">
+		1 = 1
+		<if test="queryKeyword != null">
+		AND
+		(
+			${_iq_}prompt${_iq_} LIKE #{queryKeyword}
+			OR ${_iq_}result${_iq_} LIKE #{queryKeyword}
+		)
+		</if>
+		<if test="userId != null">
+		AND ${_iq_}userId${_iq_} = #{userId, jdbcType=VARCHAR}
+		</if>
+		<if test="type != null">
+		AND ${_iq_}type${_iq_} = #{type, jdbcType=VARCHAR}
+		</if>
+		<if test="schemaId != null">
+		AND ${_iq_}schemaId${_iq_} = #{schemaId, jdbcType=VARCHAR}
+		</if>
+	</sql>
+</mapper>

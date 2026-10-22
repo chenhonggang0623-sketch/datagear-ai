@@ -1,0 +1,355 @@
+/*
+ * Copyright 2018-present datagear.tech
+ *
+ * This file is part of DataGear.
+ *
+ * DataGear is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU Lesser General Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later version.
+ *
+ * DataGear is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License along with DataGear.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.datagear.ai.sql;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.datagear.ai.AiClient;
+import org.datagear.ai.AiRequest;
+import org.datagear.ai.AiRequestException;
+import org.datagear.ai.schema.ColumnStatistics;
+import org.datagear.ai.schema.SchemaProvider;
+import org.datagear.management.domain.AiGenRecordEntity;
+import org.datagear.management.domain.AiProviderEntity;
+import org.datagear.management.service.AiGenRecordService;
+import org.datagear.meta.Column;
+import org.datagear.meta.PrimaryKey;
+import org.datagear.meta.Table;
+import org.junit.Test;
+
+/**
+ * {@linkplain SqlGenerationService}单元测试。
+ *
+ * @author datagear@163.com
+ *
+ */
+public class SqlGenerationServiceTest
+{
+	@Test
+	public void testGenerateSuccess()
+	{
+		StubAiClient client = new StubAiClient("SELECT id, name FROM t_order");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+
+		SqlGenerationResult result = service.generate(provider(), "u1", "s1", Arrays.asList("t_order"), "查询订单");
+
+		assertTrue(result.isSuccess());
+		assertEquals("SELECT id, name FROM t_order", result.getSql());
+		assertNotNull(result.getRecordId());
+		assertEquals(1, client.getCallCount());
+		assertEquals(1, records.size());
+
+		AiGenRecordEntity record = records.get(0);
+		assertEquals(AiGenRecordEntity.TYPE_SQL, record.getType());
+		assertEquals("u1", record.getUserId());
+		assertEquals("s1", record.getSchemaId());
+		assertEquals("p1", record.getProviderId());
+		assertNull(record.getError());
+		assertFalse(record.isAdopted());
+		assertTrue(record.getTableContext().contains("t_order"));
+	}
+
+	@Test
+	public void testGenerateRetryOnce()
+	{
+		StubAiClient client = new StubAiClient("DELETE FROM t_order", "```sql\nSELECT * FROM t_order\n```");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+
+		SqlGenerationResult result = service.generate(provider(), "u1", "s1", Arrays.asList("t_order"), "查询订单");
+
+		assertTrue(result.isSuccess());
+		assertEquals("SELECT * FROM t_order", result.getSql());
+		assertEquals(2, client.getCallCount());
+		assertEquals(1, records.size());
+	}
+
+	@Test
+	public void testGenerateInvalidTwice()
+	{
+		StubAiClient client = new StubAiClient("DELETE FROM t_order", "SELECT * FROM information_schema.tables");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+
+		SqlGenerationResult result = service.generate(provider(), "u1", "s1", Arrays.asList("t_order"), "查询订单");
+
+		assertFalse(result.isSuccess());
+		assertNull(result.getSql());
+		assertNotNull(result.getError());
+		assertEquals(2, client.getCallCount());
+		assertEquals(1, records.size());
+
+		AiGenRecordEntity record = records.get(0);
+		assertNotNull(record.getError());
+		assertEquals("SELECT * FROM information_schema.tables", record.getResult());
+	}
+
+	@Test
+	public void testGenerateNetworkErrorRetryOnce()
+	{
+		StubAiClient client = new StubAiClient();
+		client.setError(new AiRequestException("connect timed out"));
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+
+		SqlGenerationResult result = service.generate(provider(), "u1", "s1", Arrays.asList("t_order"), "查询订单");
+
+		assertFalse(result.isSuccess());
+		assertTrue(result.getError().contains("connect timed out"));
+		assertEquals(2, client.getCallCount());
+		assertEquals(1, records.size());
+	}
+
+	@Test
+	public void testRateLimit()
+	{
+		StubAiClient client = new StubAiClient("SELECT 1 FROM t_order");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+		service.setRateLimiter(new SlidingWindowRateLimiter(3));
+
+		for (int i = 0; i < 3; i++)
+			assertTrue(service.generate(provider(), "u1", "s1", Arrays.asList("t_order"), "查询订单").isSuccess());
+
+		SqlGenerationResult rejected = service.generate(provider(), "u1", "s1", Arrays.asList("t_order"), "查询订单");
+
+		assertFalse(rejected.isSuccess());
+		assertTrue(rejected.getError().contains("频繁"));
+		assertEquals(3, client.getCallCount());
+		assertEquals(3, records.size());
+	}
+
+	@Test
+	public void testStatisticsIncludedWhenEnabled()
+	{
+		StubAiClient client = new StubAiClient("SELECT 1 FROM t_order");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+		service.setStatisticsProvider((schemaId, tableName) ->
+		{
+			ColumnStatistics stat = new ColumnStatistics("id");
+			stat.setRowCount(10);
+			stat.setNonNullCount(10);
+			stat.setMinValue("1");
+			stat.setMaxValue("10");
+
+			return Arrays.asList(stat);
+		});
+
+		AiProviderEntity provider = provider();
+		provider.setSampleStats(true);
+
+		SqlGenerationResult result = service.generate(provider, "u1", "s1", Arrays.asList("t_order"), "查询订单");
+
+		assertTrue(result.isSuccess());
+		assertTrue(client.getLastRequest().getUserPrompt().contains("统计信息（非原始数据）"));
+		assertTrue(client.getLastRequest().getUserPrompt().contains("id 非空率100%"));
+	}
+
+	@Test
+	public void testStatisticsOmittedWhenDisabled()
+	{
+		StubAiClient client = new StubAiClient("SELECT 1 FROM t_order");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+		service.setStatisticsProvider((schemaId, tableName) -> Arrays.asList(new ColumnStatistics("id")));
+
+		SqlGenerationResult result = service.generate(provider(), "u1", "s1", Arrays.asList("t_order"), "查询订单");
+
+		assertTrue(result.isSuccess());
+		assertFalse(client.getLastRequest().getUserPrompt().contains("统计信息"));
+	}
+
+	@Test
+	public void testTableNotFound()
+	{
+		StubAiClient client = new StubAiClient("SELECT 1");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+
+		SqlGenerationResult result = service.generate(provider(), "u1", "s1", Arrays.asList("t_missing"), "查询");
+
+		assertFalse(result.isSuccess());
+		assertEquals(0, client.getCallCount());
+		assertEquals(0, records.size());
+	}
+
+	protected SqlGenerationService newService(AiClient client, List<AiGenRecordEntity> records)
+	{
+		SqlGenerationService service = new SqlGenerationService();
+		service.setAiClient(client);
+		service.setSchemaProvider(new StubSchemaProvider());
+		service.setGenRecordService(recordService(records));
+
+		return service;
+	}
+
+	protected AiProviderEntity provider()
+	{
+		AiProviderEntity provider = new AiProviderEntity("p1");
+		provider.setName("test");
+		provider.setBaseUrl("http://localhost/v1");
+		provider.setModel("test-model");
+		provider.setApiKey("sk-test");
+		provider.setTimeout(30);
+		provider.setMaxTokens(1024);
+
+		return provider;
+	}
+
+	protected AiGenRecordService recordService(final List<AiGenRecordEntity> records)
+	{
+		return (AiGenRecordService) Proxy.newProxyInstance(getClass().getClassLoader(),
+				new Class<?>[] { AiGenRecordService.class }, (proxy, method, args) ->
+				{
+					if ("add".equals(method.getName()))
+					{
+						records.add((AiGenRecordEntity) args[0]);
+						return null;
+					}
+
+					return null;
+				});
+	}
+
+	/**
+	 * 顺序返回预设输出的客户端。
+	 */
+	protected static class StubAiClient implements AiClient
+	{
+		private final List<String> outputs;
+
+		private int callCount = 0;
+
+		private RuntimeException error;
+
+		private AiRequest lastRequest;
+
+		public StubAiClient(String... outputs)
+		{
+			super();
+			this.outputs = Arrays.asList(outputs);
+		}
+
+		public int getCallCount()
+		{
+			return callCount;
+		}
+
+		public void setError(RuntimeException error)
+		{
+			this.error = error;
+		}
+
+		public AiRequest getLastRequest()
+		{
+			return this.lastRequest;
+		}
+
+		@Override
+		public String complete(AiRequest request)
+		{
+			this.lastRequest = request;
+			this.callCount++;
+
+			if (this.error != null)
+				throw this.error;
+
+			int index = this.callCount - 1;
+
+			if (index >= this.outputs.size())
+				index = this.outputs.size() - 1;
+
+			return this.outputs.get(index);
+		}
+	}
+
+	/**
+	 * 提供单张订单表的元数据桩。
+	 */
+	protected static class StubSchemaProvider implements SchemaProvider
+	{
+		private final Map<String, Table> tables = new HashMap<String, Table>();
+
+		public StubSchemaProvider()
+		{
+			super();
+
+			Table table = new Table();
+			table.setName("t_order");
+			table.setComment("订单表");
+			table.setColumns(new Column[] { column("id", "BIGINT", false), column("name", "VARCHAR", true) });
+			table.setPrimaryKey(new PrimaryKey(new String[] { "id" }));
+
+			this.tables.put("t_order", table);
+		}
+
+		@Override
+		public List<org.datagear.meta.SimpleTable> getTables(String schemaId)
+		{
+			List<org.datagear.meta.SimpleTable> tables = new ArrayList<org.datagear.meta.SimpleTable>();
+
+			for (Table table : this.tables.values())
+				tables.add(new org.datagear.meta.SimpleTable(table.getName(), table.getType()));
+
+			return tables;
+		}
+
+		@Override
+		public Table getTable(String schemaId, String tableName)
+		{
+			return this.tables.get(tableName);
+		}
+
+		@Override
+		public String getDialect(String schemaId)
+		{
+			return "MySQL";
+		}
+
+		protected static Column column(String name, String typeName, boolean nullable)
+		{
+			Column column = new Column();
+			column.setName(name);
+			column.setTypeName(typeName);
+			column.setNullable(nullable);
+
+			return column;
+		}
+	}
+}

@@ -49,6 +49,11 @@
 		        	</div>
 		        </div>
 			</div>
+			<div class="flex justify-content-end pb-1" v-if="!pm.isReadonlyAction">
+				<p-button type="button" label="<@spring.message code='ai.sql.generate' />"
+					class="p-button-sm p-button-secondary" @click="onOpenAiSql">
+				</p-button>
+			</div>
 			<div class="field grid">
 				<label for="${pid}sql" class="field-label col-12 mb-2"
 					title="<@spring.message code='sqlDataSet.url.desc' />">
@@ -70,6 +75,7 @@
 		</div>
 	</form>
 	<#include "include/dataSet_form_param_field_form.ftl">
+	<#include "include/dataSet_form_ai_sql.ftl">
 </div>
 <#include "../include/page_form.ftl">
 <#include "../include/page_simple_form.ftl">
@@ -131,6 +137,18 @@
 		}
 	});
 	
+	po.vuePageModel(
+	{
+		aiSql:
+		{
+			show: false,
+			requirement: "",
+			sql: "",
+			error: "",
+			generating: false
+		}
+	});
+
 	po.vueMethod(
 	{
 		onSelectDtbsSource: function()
@@ -140,6 +158,78 @@
 				var fm = po.vueFormModel();
 				fm.dtbsCnFty.dtbsSource = dtbsSource;
 			});
+		},
+		onOpenAiSql: function()
+		{
+			var pm = po.vuePageModel();
+			var fm = po.vueFormModel();
+			var dtbsSourceId = (fm.dtbsCnFty && fm.dtbsCnFty.dtbsSource ? fm.dtbsCnFty.dtbsSource.id : null);
+
+			if(!dtbsSourceId)
+			{
+				$.tipWarn("<@spring.message code='ai.sql.selectDataSourceFirst' />");
+				return;
+			}
+
+			pm.aiSql.error = "";
+			pm.aiSql.sql = "";
+			pm.aiSql.show = true;
+		},
+		onGenerateAiSql: function()
+		{
+			var pm = po.vuePageModel();
+			var fm = po.vueFormModel();
+
+			if(!pm.aiSql.requirement)
+			{
+				$.tipWarn("<@spring.message code='ai.sql.requirementRequired' />");
+				return;
+			}
+
+			pm.aiSql.generating = true;
+			pm.aiSql.error = "";
+			pm.aiSql.sql = "";
+
+			po.ajax("/ai/sql/generate",
+			{
+				type: "POST",
+				contentType: "application/json",
+				dataType: "json",
+				data:
+				{
+					dtbsSourceId: fm.dtbsCnFty.dtbsSource.id,
+					requirement: pm.aiSql.requirement
+				},
+				success: function(result)
+				{
+					if(result && result.success)
+					{
+						pm.aiSql.sql = result.sql;
+					}
+					else
+					{
+						pm.aiSql.error = (result && result.error ? result.error : "<@spring.message code='ai.sql.generateFailed' />");
+					}
+				},
+				error: function()
+				{
+					pm.aiSql.error = "<@spring.message code='ai.sql.generateFailed' />";
+				},
+				complete: function()
+				{
+					pm.aiSql.generating = false;
+				}
+			});
+		},
+		onApplyAiSql: function()
+		{
+			var pm = po.vuePageModel();
+
+			if(!pm.aiSql.sql)
+				return;
+
+			po.setCodeText(po.codeEditor, pm.aiSql.sql);
+			pm.aiSql.show = false;
 		}
 	});
 	

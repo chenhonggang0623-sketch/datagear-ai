@@ -37,6 +37,7 @@
 		<module>datagear-management</module>
     	<module>datagear-util</module>
 		<module>datagear-analysis</module>
+		<module>datagear-ai</module>
 		<module>datagear-web</module>
 		<module>datagear-webapp</module>
 	</modules>

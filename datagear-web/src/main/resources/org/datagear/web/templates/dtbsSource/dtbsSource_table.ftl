@@ -39,6 +39,7 @@
 			
 			<p-button label="<@spring.message code='add' />" @click="onAdd" v-if="!pm.isReadonlyAction"></p-button>
 			<p-button label="<@spring.message code='edit' />" @click="onEdit" v-if="!pm.isReadonlyAction"></p-button>
+			<p-button label="<@spring.message code='ai.semantic' />" @click="onAiSemantic" v-if="!pm.isReadonlyAction && !pm.isSelectAction"></p-button>
 			<p-button label="<@spring.message code='view' />" @click="onView" :class="{'p-button-secondary': pm.isSelectAction}"></p-button>
 			<p-button label="<@spring.message code='delete' />" @click="onDelete" class="p-button-danger" v-if="!pm.isReadonlyAction"></p-button>
 		</div>
@@ -82,6 +83,10 @@
 		onEdit: function()
 		{
 			po.handleOpenOfAction("/dtbsSource/edit");
+		},
+		onAiSemantic: function()
+		{
+			po.handleOpenOfAction("/ai/semantic/manage");
 		},
 		
 		onView: function()

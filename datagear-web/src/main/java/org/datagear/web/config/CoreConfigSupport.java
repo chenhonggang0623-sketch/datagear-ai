@@ -60,6 +60,16 @@ import org.datagear.dataexchange.support.JsonDataImportService;
 import org.datagear.dataexchange.support.SqlDataExportService;
 import org.datagear.dataexchange.support.SqlDataImportService;
 import org.datagear.management.dbversion.DbVersionManager;
+import org.datagear.ai.AiClient;
+import org.datagear.ai.client.OpenAiCompatibleClient;
+import org.datagear.ai.schema.AutoTableSelector;
+import org.datagear.ai.dashboard.ChartPluginProvider;
+import org.datagear.ai.dashboard.DashboardGenerationService;
+import org.datagear.ai.file.TableDraftService;
+import org.datagear.ai.sql.SqlGenerationService;
+import org.datagear.management.service.AiGenRecordService;
+import org.datagear.management.service.AiSemanticService;
+import org.datagear.management.service.AiProviderService;
 import org.datagear.management.service.AnalysisProjectAuthorizationListener;
 import org.datagear.management.service.AnalysisProjectService;
 import org.datagear.management.service.AuthorizationListener;
@@ -76,6 +86,9 @@ import org.datagear.management.service.HtmlTplDashboardWidgetEntityService;
 import org.datagear.management.service.RoleService;
 import org.datagear.management.service.SqlHistoryService;
 import org.datagear.management.service.UserService;
+import org.datagear.management.service.impl.AiGenRecordServiceImpl;
+import org.datagear.management.service.impl.AiSemanticServiceImpl;
+import org.datagear.management.service.impl.AiProviderServiceImpl;
 import org.datagear.management.service.impl.AbstractMybatisDataPermissionEntityService;
 import org.datagear.management.service.impl.AbstractMybatisEntityService;
 import org.datagear.management.service.impl.AnalysisProjectAuthorizationListenerAware;
@@ -145,6 +158,11 @@ import org.datagear.web.util.DelegatingTextEncryptor.EncryptType;
 import org.datagear.web.util.DetectNewVersionScriptResolver;
 import org.datagear.web.util.DirectoryFactory;
 import org.datagear.web.util.DirectoryHtmlChartPluginManagerInitializer;
+import org.datagear.web.ai.AiDashboardSaveService;
+import org.datagear.web.ai.DtbsChartPluginProvider;
+import org.datagear.web.ai.DtbsSourceSchemaProvider;
+import org.datagear.web.ai.DtbsSourceSemanticProvider;
+import org.datagear.web.ai.FileModelingService;
 import org.datagear.web.util.DtbsSourceTableCache;
 import org.datagear.web.util.ExpiredSessionAttrManager;
 import org.datagear.web.util.MessageChannel;
@@ -725,6 +743,117 @@ public class CoreConfigSupport implements ApplicationListener<ContextRefreshedEv
 	{
 		DtbsSourceGuardServiceImpl bean = new DtbsSourceGuardServiceImpl(this.sqlSessionFactory(), this.mbSqlDialect(),
 				this.lastModifiedService());
+
+		return bean;
+	}
+
+	@Bean
+	public AiProviderService aiProviderService()
+	{
+		AiProviderServiceImpl bean = new AiProviderServiceImpl(this.sqlSessionFactory(), this.mbSqlDialect());
+		bean.setTextEncryptor(this.dtbsSourcePsdEncryptor());
+
+		return bean;
+	}
+
+	@Bean
+	public AiGenRecordService aiGenRecordService()
+	{
+		AiGenRecordServiceImpl bean = new AiGenRecordServiceImpl(this.sqlSessionFactory(), this.mbSqlDialect());
+
+		return bean;
+	}
+
+	@Bean
+	public AiSemanticService aiSemanticService()
+	{
+		AiSemanticServiceImpl bean = new AiSemanticServiceImpl(this.sqlSessionFactory(), this.mbSqlDialect());
+
+		return bean;
+	}
+
+	@Bean
+	public AiClient aiClient()
+	{
+		OpenAiCompatibleClient bean = new OpenAiCompatibleClient();
+
+		return bean;
+	}
+
+	@Bean
+	public DtbsSourceSchemaProvider aiSchemaProvider()
+	{
+		DtbsSourceSchemaProvider bean = new DtbsSourceSchemaProvider(this.dtbsSourceService(), this.connectionSource(),
+				this.dbMetaResolver(), this.dtbsSourceTableCache());
+
+		return bean;
+	}
+
+	@Bean
+	public DtbsSourceSemanticProvider aiSemanticProvider()
+	{
+		return new DtbsSourceSemanticProvider(this.aiSemanticService());
+	}
+
+	@Bean
+	public TableDraftService aiTableDraftService()
+	{
+		return new TableDraftService(this.aiClient());
+	}
+
+	@Bean
+	public FileModelingService aiFileModelingService()
+	{
+		return new FileModelingService(this.dtbsSourceService(), this.connectionSource(), this.aiSemanticService(),
+				this.aiDashboardSaveService());
+	}
+
+	@Bean
+	public SqlGenerationService aiSqlGenerationService()
+	{
+		SqlGenerationService bean = new SqlGenerationService(this.aiClient(), this.aiSchemaProvider(),
+				this.aiGenRecordService());
+		bean.setStatisticsProvider(this.aiSchemaProvider());
+		bean.setSemanticProvider(this.aiSemanticProvider());
+
+		return bean;
+	}
+
+	@Bean
+	public ChartPluginProvider aiChartPluginProvider()
+	{
+		DtbsChartPluginProvider bean = new DtbsChartPluginProvider(this.directoryHtmlChartPluginManager());
+
+		return bean;
+	}
+
+	@Bean
+	public AiDashboardSaveService aiDashboardSaveService()
+	{
+		AiDashboardSaveService bean = new AiDashboardSaveService();
+		bean.setDataSetEntityService(this.dataSetEntityService());
+		bean.setChartWidgetEntityService(this.htmlChartWidgetEntityService());
+		bean.setDashboardWidgetEntityService(this.htmlTplDashboardWidgetEntityService());
+		bean.setResManager(this.tplDashboardWidgetResManager());
+		bean.setChartPluginManager(this.directoryHtmlChartPluginManager());
+		bean.setConnectionSource(this.connectionSource());
+		bean.setDtbsSourceService(this.dtbsSourceService());
+
+		return bean;
+	}
+
+	@Bean
+	public AutoTableSelector aiAutoTableSelector()
+	{
+		AutoTableSelector bean = new AutoTableSelector(this.aiClient());
+
+		return bean;
+	}
+
+	@Bean
+	public DashboardGenerationService aiDashboardGenerationService()
+	{
+		DashboardGenerationService bean = new DashboardGenerationService(this.aiClient());
 
 		return bean;
 	}

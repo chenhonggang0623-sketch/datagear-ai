@@ -144,6 +144,21 @@ DetectResult detectNewVersionResult
 				url: po.concatContextPath("/user/personalPsd"),
 				command: function(e){ po.openSysMenuDialog(e, false); }
 			},
+			{
+				label: "<@spring.message code='module.aiRecord' />",
+				url: po.concatContextPath("/ai/gen/record/manage"),
+				command: function(e){ po.openSysMenuDialog(e); }
+			},
+			{
+				label: "<@spring.message code='module.aiDashboard' />",
+				url: po.concatContextPath("/ai/dashboard/add"),
+				command: function(e){ po.openSysMenuDialog(e); }
+			},
+			{
+				label: "<@spring.message code='module.aiFile' />",
+				url: po.concatContextPath("/ai/file/add"),
+				command: function(e){ po.openSysMenuDialog(e); }
+			},
 			{ separator: true }
 		]);
 	}
@@ -206,6 +221,11 @@ DetectResult detectNewVersionResult
 					{
 						label: "<@spring.message code='module.role' />",
 						url: po.concatContextPath("/role/manage"),
+						command: function(e){ po.openSysMenuDialog(e); }
+					},
+					{
+						label: "<@spring.message code='module.aiProvider' />",
+						url: po.concatContextPath("/ai/provider/manage"),
 						command: function(e){ po.openSysMenuDialog(e); }
 					}
 				]

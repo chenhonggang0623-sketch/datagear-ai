@@ -149,6 +149,7 @@ public class SecurityConfigSupport
 		configAccessForDtbsSourceData(http);
 		configAccessForAnalysisProject(http);
 		configAccessForDataSet(http);
+		configAccessForAi(http);
 		configAccessForChart(http);
 		configAccessForDashboard(http);
 		configAccessForChartPlugin(http);
@@ -452,6 +453,31 @@ public class SecurityConfigSupport
 		UrlsAccess read = new UrlsAccess(dataAnalystAuthorizationManager(), "/dataSet/**");
 
 		return new ModuleAccess(edit, read);
+	}
+
+	/**
+	 * 配置AI功能模块访问权限。
+	 * <p>
+	 * 模型配置管理仅管理员可用，其余功能数据工程师即可使用。
+	 * </p>
+	 *
+	 * @param http
+	 * @throws Exception
+	 */
+	protected void configAccessForAi(HttpSecurity http) throws Exception
+	{
+		configAccessForModuleAccess(http, aiModuleAccess());
+	}
+
+	protected ModuleAccess aiModuleAccess()
+	{
+		UrlsAccess admin = new UrlsAccess(adminAuthorizationManager(), "/ai/provider/**");
+		UrlsAccess edit = new UrlsAccess(dataManagerAuthorizationManager(), //
+				"/ai/dashboard/save", "/ai/semantic/saveAdd", "/ai/semantic/saveEdit", "/ai/semantic/delete",
+				"/ai/file/**");
+		UrlsAccess read = new UrlsAccess(dataAnalystAuthorizationManager(), "/ai/**");
+
+		return new ModuleAccess(admin, edit, read);
 	}
 
 	/**

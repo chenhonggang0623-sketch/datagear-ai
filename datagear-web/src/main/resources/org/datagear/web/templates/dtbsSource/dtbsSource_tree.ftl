@@ -55,6 +55,9 @@
 								@click="onToggleDtbsSourceOptMenu">
 							</p-button>
 						</div>
+						<p-button type="button" label="<@spring.message code='ai.semantic' />"
+							class="p-button-secondary ml-1" @click="onAiSemantic" v-if="!pm.isReadonlyAction">
+						</p-button>
 						<p-button type="button" icon="pi pi-angle-down"
 							aria-haspopup="true" aria-controls="${pid}dtbsSourceOptMenu"
 							@click="onToggleDtbsSourceOptMenu" v-if="pm.isReadonlyAction">
@@ -869,6 +872,11 @@
 		onEdit: function()
 		{
 			po.handleOpenOfAction("/dtbsSource/edit");
+		},
+
+		onAiSemantic: function()
+		{
+			po.handleOpenOfAction("/ai/semantic/manage");
 		},
 		
 		onView: function()
