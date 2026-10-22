@@ -637,6 +637,15 @@ public class ControllerAdvice extends AbstractController
 		return getErrorView(request, response);
 	}
 
+	@ExceptionHandler(org.datagear.ai.AiException.class)
+	@ResponseStatus(HttpStatus.BAD_REQUEST)
+	public String handleAiException(HttpServletRequest request, HttpServletResponse response,
+			org.datagear.ai.AiException exception)
+	{
+		setOptMsgForThrowable(request, exception);
+		return getErrorView(request, response);
+	}
+
 	@ExceptionHandler(Throwable.class)
 	@ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
 	public String handleThrowable(HttpServletRequest request, HttpServletResponse response, Throwable t)

@@ -147,8 +147,8 @@ DDL 写入 `datagear-management/src/main/resources/org/datagear/management/ddl/d
 2. 拉取勾选表的列元数据；
 3. 调模型生成 SQL；
 4. 用 `ReadOnlySelectSqlValidator` 校验；
-5. 校验失败：把错误信息回灌模型重试 1 次；
-6. 仍失败：返回失败原因，不落库任何 SQL；
+5. 校验通过后在数据源上试执行一次（只读、`setMaxRows(1)`），发现字段/表不存在等错误；
+6. 校验或试执行失败：把错误信息回灌模型重试 1 次；
 7. 成功：返回 SQL 给前端填入 CodeMirror，用户在现有表单中预览、校验、保存。
 
 生成与执行是两个独立动作，生成不触发任何 SQL 执行。

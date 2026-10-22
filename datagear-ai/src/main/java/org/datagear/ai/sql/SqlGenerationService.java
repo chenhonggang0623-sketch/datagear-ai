@@ -88,6 +88,8 @@ public class SqlGenerationService
 
 	private ReadOnlySelectSqlValidator sqlValidator = new ReadOnlySelectSqlValidator();
 
+	private SqlDryRunChecker dryRunChecker;
+
 	private AiGenRecordService genRecordService;
 
 	private SlidingWindowRateLimiter rateLimiter = new SlidingWindowRateLimiter();
@@ -183,6 +185,16 @@ public class SqlGenerationService
 	public void setSqlValidator(ReadOnlySelectSqlValidator sqlValidator)
 	{
 		this.sqlValidator = sqlValidator;
+	}
+
+	public SqlDryRunChecker getDryRunChecker()
+	{
+		return dryRunChecker;
+	}
+
+	public void setDryRunChecker(SqlDryRunChecker dryRunChecker)
+	{
+		this.dryRunChecker = dryRunChecker;
 	}
 
 	public AiGenRecordService getGenRecordService()
@@ -305,11 +317,19 @@ public class SqlGenerationService
 
 			SqlValidation validation = this.sqlValidator.validate(sql, buildProfile(dialectName));
 
-			if (validation.isValid())
+			if (!validation.isValid())
+			{
+				lastError = validation.getInvalidMessage();
+				continue;
+			}
+
+			String dryRunError = (this.dryRunChecker == null ? null : this.dryRunChecker.check(schemaId, sql));
+
+			if (dryRunError == null)
 				return saveSuccess(provider, userId, schemaId, requirement, schemaContext, dialectName, sql,
 						startTime);
 
-			lastError = validation.getInvalidMessage();
+			lastError = dryRunError;
 		}
 
 		return saveFailure(provider, userId, schemaId, requirement, schemaContext, dialectName, lastOutput, lastError,

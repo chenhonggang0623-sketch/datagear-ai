@@ -159,9 +159,11 @@ import org.datagear.web.util.DetectNewVersionScriptResolver;
 import org.datagear.web.util.DirectoryFactory;
 import org.datagear.web.util.DirectoryHtmlChartPluginManagerInitializer;
 import org.datagear.web.ai.AiDashboardSaveService;
+import org.datagear.web.ai.AiEvalRunner;
 import org.datagear.web.ai.DtbsChartPluginProvider;
 import org.datagear.web.ai.DtbsSourceSchemaProvider;
 import org.datagear.web.ai.DtbsSourceSemanticProvider;
+import org.datagear.web.ai.DtbsSourceSqlDryRunChecker;
 import org.datagear.web.ai.FileModelingService;
 import org.datagear.web.util.DtbsSourceTableCache;
 import org.datagear.web.util.ExpiredSessionAttrManager;
@@ -796,6 +798,12 @@ public class CoreConfigSupport implements ApplicationListener<ContextRefreshedEv
 	}
 
 	@Bean
+	public DtbsSourceSqlDryRunChecker aiSqlDryRunChecker()
+	{
+		return new DtbsSourceSqlDryRunChecker(this.dtbsSourceService(), this.connectionSource());
+	}
+
+	@Bean
 	public TableDraftService aiTableDraftService()
 	{
 		return new TableDraftService(this.aiClient());
@@ -809,12 +817,27 @@ public class CoreConfigSupport implements ApplicationListener<ContextRefreshedEv
 	}
 
 	@Bean
+	public AiEvalRunner aiEvalRunner(org.springframework.core.env.Environment environment)
+	{
+		AiEvalRunner bean = new AiEvalRunner(this.aiSqlGenerationService(), this.aiProviderService(),
+				this.dtbsSourceService(), this.connectionSource(), environment.getProperty("ai.eval", ""));
+
+		String intervalMs = environment.getProperty("ai.eval.intervalMs");
+
+		if (intervalMs != null && intervalMs.length() > 0)
+			bean.setIntervalMs(Long.parseLong(intervalMs));
+
+		return bean;
+	}
+
+	@Bean
 	public SqlGenerationService aiSqlGenerationService()
 	{
 		SqlGenerationService bean = new SqlGenerationService(this.aiClient(), this.aiSchemaProvider(),
 				this.aiGenRecordService());
 		bean.setStatisticsProvider(this.aiSchemaProvider());
 		bean.setSemanticProvider(this.aiSemanticProvider());
+		bean.setDryRunChecker(this.aiSqlDryRunChecker());
 
 		return bean;
 	}

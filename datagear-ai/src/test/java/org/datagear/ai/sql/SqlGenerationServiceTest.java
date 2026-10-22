@@ -132,6 +132,27 @@ public class SqlGenerationServiceTest
 	}
 
 	@Test
+	public void testDryRunFailureRetryOnce()
+	{
+		StubAiClient client = new StubAiClient("SELECT * FROM t_order", "SELECT id FROM t_order");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+
+		final int[] calls = new int[] { 0 };
+		service.setDryRunChecker((schemaId, sql) ->
+		{
+			return (calls[0]++ == 0 ? "Unknown column 'x'" : null);
+		});
+
+		SqlGenerationResult result = service.generate(provider(), "u1", "s1", Arrays.asList("t_order"), "查询订单");
+
+		assertTrue(result.isSuccess());
+		assertEquals(2, client.getCallCount());
+		assertTrue(client.getLastRequest().getUserPrompt().contains("Unknown column"));
+	}
+
+	@Test
 	public void testRateLimit()
 	{
 		StubAiClient client = new StubAiClient("SELECT 1 FROM t_order");
