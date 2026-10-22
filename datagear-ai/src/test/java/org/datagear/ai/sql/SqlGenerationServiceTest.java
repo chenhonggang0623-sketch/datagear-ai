@@ -132,7 +132,7 @@ public class SqlGenerationServiceTest
 	}
 
 	@Test
-	public void testDryRunFailureRetryOnce()
+	public void testPrecompileFailureRetryOnce()
 	{
 		StubAiClient client = new StubAiClient("SELECT * FROM t_order", "SELECT id FROM t_order");
 		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
@@ -140,7 +140,7 @@ public class SqlGenerationServiceTest
 		SqlGenerationService service = newService(client, records);
 
 		final int[] calls = new int[] { 0 };
-		service.setDryRunChecker((schemaId, sql) ->
+		service.setPrecompileChecker((schemaId, sql) ->
 		{
 			return (calls[0]++ == 0 ? "Unknown column 'x'" : null);
 		});

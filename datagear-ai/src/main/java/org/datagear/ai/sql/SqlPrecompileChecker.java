@@ -18,18 +18,19 @@
 package org.datagear.ai.sql;
 
 /**
- * SQL试执行检查器。
+ * SQL预编译检查器。
  * <p>
- * 只读校验通过后，在数据源上试执行一次，用于发现字段不存在、表不存在等语义错误。
+ * 只读校验通过后，交给数据库预编译一次，用于发现字段不存在、表不存在等语义错误。
+ * 预编译不执行查询，不返回任何数据。
  * </p>
  *
  * @author datagear@163.com
  *
  */
-public interface SqlDryRunChecker
+public interface SqlPrecompileChecker
 {
 	/**
-	 * 试执行SQL。
+	 * 预编译SQL。
 	 *
 	 * @param schemaId
 	 *            数据源ID

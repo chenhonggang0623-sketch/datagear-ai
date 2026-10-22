@@ -18,26 +18,28 @@
 package org.datagear.web.ai;
 
 import java.sql.Connection;
-import java.sql.ResultSet;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Locale;
 
-import org.datagear.ai.sql.SqlDryRunChecker;
+import org.datagear.ai.sql.SqlPrecompileChecker;
 import org.datagear.connection.ConnectionSource;
 import org.datagear.management.domain.DtbsSource;
 import org.datagear.management.service.DtbsSourceService;
 import org.datagear.management.util.DtbsSourceConnectionSupport;
 
 /**
- * 基于平台数据源的SQL试执行检查器。
+ * 基于平台数据源的SQL预编译检查器。
  * <p>
- * 只读取一行数据，用于发现字段或表不存在等错误。
+ * 交给数据库预编译一次，不执行查询、不返回数据。
+ * MySQL驱动默认使用客户端预编译，无法暴露字段错误，因此改用服务端{@code PREPARE}语句。
  * </p>
  *
  * @author datagear@163.com
  *
  */
-public class DtbsSourceSqlDryRunChecker implements SqlDryRunChecker
+public class DtbsSourceSqlPrecompileChecker implements SqlPrecompileChecker
 {
 	/** 错误信息最大长度 */
 	public static final int MAX_ERROR_LENGTH = 300;
@@ -48,12 +50,12 @@ public class DtbsSourceSqlDryRunChecker implements SqlDryRunChecker
 
 	private DtbsSourceConnectionSupport connectionSupport = new DtbsSourceConnectionSupport();
 
-	public DtbsSourceSqlDryRunChecker()
+	public DtbsSourceSqlPrecompileChecker()
 	{
 		super();
 	}
 
-	public DtbsSourceSqlDryRunChecker(DtbsSourceService dtbsSourceService, ConnectionSource connectionSource)
+	public DtbsSourceSqlPrecompileChecker(DtbsSourceService dtbsSourceService, ConnectionSource connectionSource)
 	{
 		super();
 		this.dtbsSourceService = dtbsSourceService;
@@ -94,25 +96,14 @@ public class DtbsSourceSqlDryRunChecker implements SqlDryRunChecker
 		{
 			cn = this.connectionSupport.getDtbsSourceConnection(this.connectionSource, dtbsSource);
 
-			try (Statement st = cn.createStatement())
-			{
-				st.setMaxRows(1);
+			if (isMySql(cn))
+				return checkByServerPrepare(cn, sql);
 
-				try (ResultSet rs = st.executeQuery(sql))
-				{
-					rs.next();
-				}
-			}
-
-			return null;
-		}
-		catch (SQLException e)
-		{
-			return truncate("SQL执行失败：" + e.getMessage());
+			return checkByPreparedStatement(cn, sql);
 		}
 		catch (Exception e)
 		{
-			return truncate("SQL执行失败：" + e.getMessage());
+			return truncate("SQL预编译失败：" + e.getMessage());
 		}
 		finally
 		{
@@ -125,6 +116,79 @@ public class DtbsSourceSqlDryRunChecker implements SqlDryRunChecker
 				catch (Exception ignore)
 				{
 				}
+			}
+		}
+	}
+
+	protected boolean isMySql(Connection cn)
+	{
+		try
+		{
+			String productName = cn.getMetaData().getDatabaseProductName();
+
+			if (productName == null)
+				return false;
+
+			String lower = productName.toLowerCase(Locale.ROOT);
+
+			return (lower.contains("mysql") || lower.contains("mariadb"));
+		}
+		catch (SQLException e)
+		{
+			return false;
+		}
+	}
+
+	/**
+	 * 使用JDBC预编译。对PostgreSQL、Oracle、SQL Server等会由服务端解析并校验字段。
+	 *
+	 * @param cn
+	 * @param sql
+	 * @return
+	 */
+	protected String checkByPreparedStatement(Connection cn, String sql)
+	{
+		try (PreparedStatement ps = cn.prepareStatement(sql))
+		{
+			return null;
+		}
+		catch (SQLException e)
+		{
+			return truncate("SQL预编译失败：" + e.getMessage());
+		}
+	}
+
+	/**
+	 * 使用MySQL服务端PREPARE校验，不执行查询。
+	 *
+	 * @param cn
+	 * @param sql
+	 * @return
+	 */
+	protected String checkByServerPrepare(Connection cn, String sql)
+	{
+		String name = "dg_ai_check_" + System.nanoTime();
+		String literal = sql.replace("\\", "\\\\").replace("'", "''");
+
+		try (Statement st = cn.createStatement())
+		{
+			st.execute("PREPARE " + name + " FROM '" + literal + "'");
+
+			return null;
+		}
+		catch (SQLException e)
+		{
+			return truncate("SQL预编译失败：" + e.getMessage());
+		}
+		finally
+		{
+			try (Statement st = cn.createStatement())
+			{
+				st.execute("DEALLOCATE PREPARE " + name);
+			}
+			catch (Exception ignore)
+			{
+				// 未成功预编译时无需释放
 			}
 		}
 	}

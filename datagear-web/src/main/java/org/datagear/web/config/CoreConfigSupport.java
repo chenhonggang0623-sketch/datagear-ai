@@ -163,7 +163,7 @@ import org.datagear.web.ai.AiEvalRunner;
 import org.datagear.web.ai.DtbsChartPluginProvider;
 import org.datagear.web.ai.DtbsSourceSchemaProvider;
 import org.datagear.web.ai.DtbsSourceSemanticProvider;
-import org.datagear.web.ai.DtbsSourceSqlDryRunChecker;
+import org.datagear.web.ai.DtbsSourceSqlPrecompileChecker;
 import org.datagear.web.ai.FileModelingService;
 import org.datagear.web.util.DtbsSourceTableCache;
 import org.datagear.web.util.ExpiredSessionAttrManager;
@@ -798,9 +798,9 @@ public class CoreConfigSupport implements ApplicationListener<ContextRefreshedEv
 	}
 
 	@Bean
-	public DtbsSourceSqlDryRunChecker aiSqlDryRunChecker()
+	public DtbsSourceSqlPrecompileChecker aiSqlPrecompileChecker()
 	{
-		return new DtbsSourceSqlDryRunChecker(this.dtbsSourceService(), this.connectionSource());
+		return new DtbsSourceSqlPrecompileChecker(this.dtbsSourceService(), this.connectionSource());
 	}
 
 	@Bean
@@ -837,7 +837,7 @@ public class CoreConfigSupport implements ApplicationListener<ContextRefreshedEv
 				this.aiGenRecordService());
 		bean.setStatisticsProvider(this.aiSchemaProvider());
 		bean.setSemanticProvider(this.aiSemanticProvider());
-		bean.setDryRunChecker(this.aiSqlDryRunChecker());
+		bean.setPrecompileChecker(this.aiSqlPrecompileChecker());
 
 		return bean;
 	}

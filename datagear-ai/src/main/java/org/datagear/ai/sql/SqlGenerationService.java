@@ -88,7 +88,7 @@ public class SqlGenerationService
 
 	private ReadOnlySelectSqlValidator sqlValidator = new ReadOnlySelectSqlValidator();
 
-	private SqlDryRunChecker dryRunChecker;
+	private SqlPrecompileChecker precompileChecker;
 
 	private AiGenRecordService genRecordService;
 
@@ -187,14 +187,14 @@ public class SqlGenerationService
 		this.sqlValidator = sqlValidator;
 	}
 
-	public SqlDryRunChecker getDryRunChecker()
+	public SqlPrecompileChecker getPrecompileChecker()
 	{
-		return dryRunChecker;
+		return precompileChecker;
 	}
 
-	public void setDryRunChecker(SqlDryRunChecker dryRunChecker)
+	public void setPrecompileChecker(SqlPrecompileChecker precompileChecker)
 	{
-		this.dryRunChecker = dryRunChecker;
+		this.precompileChecker = precompileChecker;
 	}
 
 	public AiGenRecordService getGenRecordService()
@@ -323,13 +323,13 @@ public class SqlGenerationService
 				continue;
 			}
 
-			String dryRunError = (this.dryRunChecker == null ? null : this.dryRunChecker.check(schemaId, sql));
+			String precompileError = (this.precompileChecker == null ? null : this.precompileChecker.check(schemaId, sql));
 
-			if (dryRunError == null)
+			if (precompileError == null)
 				return saveSuccess(provider, userId, schemaId, requirement, schemaContext, dialectName, sql,
 						startTime);
 
-			lastError = dryRunError;
+			lastError = precompileError;
 		}
 
 		return saveFailure(provider, userId, schemaId, requirement, schemaContext, dialectName, lastOutput, lastError,
