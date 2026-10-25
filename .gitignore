@@ -13,3 +13,4 @@ hs_err_pid*
 .runtime/
 eval/report/
 .taste-skill/
+.claude/skills/
