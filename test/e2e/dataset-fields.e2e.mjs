@@ -22,6 +22,7 @@ const BASE_URL = process.env.BASE_URL || 'http://localhost:50401';
 const USER = process.env.DG_USER || 'admin';
 const PASSWORD = process.env.DG_PASSWORD || 'admin';
 const TABLE = process.env.DG_TABLE || 'customers';
+const LOWER_FIELDS = process.env.DG_LOWER_FIELDS === '1';
 
 let sessionCookie = '';
 const createdDataSetIds = [];
@@ -147,6 +148,11 @@ function fieldNames(fields)
 	return (fields || []).map(f => f.name);
 }
 
+function expected(names)
+{
+	return LOWER_FIELDS ? names.map(n => n.toLowerCase()) : names;
+}
+
 function assertSame(actual, expected)
 {
 	return JSON.stringify(actual) === JSON.stringify(expected);
@@ -158,7 +164,7 @@ async function testPreviewExplicitFields(dtbsSourceId)
 	const result = await previewSql(sql, dtbsSourceId);
 
 	log('预览：显式字段只返回查询列',
-		assertSame(fieldNames(result.fields), ['ID', 'NAME']) && result.selectWildcard === false,
+		assertSame(fieldNames(result.fields), expected(['ID', 'NAME'])) && result.selectWildcard === false,
 		JSON.stringify(fieldNames(result.fields)) + ', selectWildcard=' + result.selectWildcard);
 }
 
@@ -168,7 +174,7 @@ async function testPreviewSelectStar(dtbsSourceId)
 	const result = await previewSql(sql, dtbsSourceId);
 
 	log('预览：SELECT * 返回全部列并提示通配符',
-		assertSame(fieldNames(result.fields), ['ID', 'NAME', 'REGION', 'LEVEL']) && result.selectWildcard === true,
+		assertSame(fieldNames(result.fields), expected(['ID', 'NAME', 'REGION', 'LEVEL'])) && result.selectWildcard === true,
 		JSON.stringify(fieldNames(result.fields)) + ', selectWildcard=' + result.selectWildcard);
 }
 
@@ -189,7 +195,7 @@ async function testSaveSyncFields(dtbsSourceId)
 		createdDataSetIds.push(res.data.id);
 
 	log('保存：显式字段SQL同步输出字段',
-		res.type === 'SUCCESS' && assertSame(fieldNames(res.data.fields), ['ID', 'NAME']),
+		res.type === 'SUCCESS' && assertSame(fieldNames(res.data.fields), expected(['ID', 'NAME'])),
 		res.type === 'SUCCESS' ? JSON.stringify(fieldNames(res.data.fields)) : res.message);
 }
 
@@ -201,7 +207,7 @@ async function testSaveSelectStar(dtbsSourceId)
 		createdDataSetIds.push(res.data.id);
 
 	log('保存：SELECT * 同步全部结果列',
-		res.type === 'SUCCESS' && assertSame(fieldNames(res.data.fields), ['ID', 'NAME', 'REGION', 'LEVEL']),
+		res.type === 'SUCCESS' && assertSame(fieldNames(res.data.fields), expected(['ID', 'NAME', 'REGION', 'LEVEL'])),
 		res.type === 'SUCCESS' ? JSON.stringify(fieldNames(res.data.fields)) : res.message);
 }
 
@@ -249,7 +255,7 @@ async function testEditSyncFields(dtbsSourceId)
 	});
 
 	log('编辑：修改SQL后同步输出字段',
-		res.type === 'SUCCESS' && assertSame(fieldNames(res.data.fields), ['ID', 'REGION']),
+		res.type === 'SUCCESS' && assertSame(fieldNames(res.data.fields), expected(['ID', 'REGION'])),
 		res.type === 'SUCCESS' ? JSON.stringify(fieldNames(res.data.fields)) : res.message);
 }
 

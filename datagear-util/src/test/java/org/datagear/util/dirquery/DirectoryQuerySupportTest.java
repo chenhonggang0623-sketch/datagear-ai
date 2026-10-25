@@ -20,6 +20,7 @@ package org.datagear.util.dirquery;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import java.io.File;
 import java.util.List;
 
 import org.datagear.util.FileUtil;
@@ -80,7 +81,8 @@ public class DirectoryQuerySupportTest
 
 			assertTrue(fileInfos.size() > 6);
 			assertEquals("dirquery", fileInfos.get(0).getName());
-			assertEquals("dirquery\\DirectoryPagingQuery.java", fileInfos.get(1).getName());
+			assertEquals("dirquery" + File.separator + "DirectoryPagingQuery.java",
+					fileInfos.get(1).getName());
 		}
 
 		// 子目录内

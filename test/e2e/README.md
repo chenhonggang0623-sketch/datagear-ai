@@ -35,5 +35,6 @@
 | `DG_PASSWORD` | `admin` | 登录密码 |
 | `DG_DATASOURCE_ID` | 空 | 指定数据源 ID；缺省按标题 `SQLite-E2E` 查找 |
 | `DG_TABLE` | `customers` | 测试表名 |
+| `DG_LOWER_FIELDS` | 空 | 设为 `1` 时按小写字段名断言（PostgreSQL 未加引号的标识符） |
 
 脚本结束时自动删除本次创建的数据集。退出码 0 表示全部用例通过。

@@ -1,0 +1,58 @@
+# AI 生成评测用例（MySQL）
+#
+# 用法：启动时追加 --ai.eval=eval/mysql-cases.yml
+
+cases:
+  - name: 按客户统计订单总金额
+    dtbsSourceId: "876f3f5b41a1729dd140"
+    requirement: 按客户统计订单总金额，并按金额倒序排列
+    expectTables: [customers, orders]
+    expectFields: [NAME, AMOUNT]
+
+  - name: 各区域订单数量与金额
+    dtbsSourceId: "876f3f5b41a1729dd140"
+    requirement: 使用 customers 与 orders 表，统计各区域的订单数量和订单总金额
+    expectTables: [customers, orders]
+    expectFields: [REGION, AMOUNT]
+
+  - name: 已支付订单明细
+    dtbsSourceId: "876f3f5b41a1729dd140"
+    requirement: 查询已支付订单的订单编号和金额
+    expectTables: [orders]
+    expectFields: [ORDER_NO, AMOUNT]
+
+  - name: 产品销售数量与销售额
+    dtbsSourceId: "876f3f5b41a1729dd140"
+    requirement: 统计每个产品的销售数量和销售额
+    expectTables: [order_items]
+    expectFields: [PRODUCT_NAME, QUANTITY, PRICE]
+
+  - name: 2025年3月各区域订单金额
+    dtbsSourceId: "876f3f5b41a1729dd140"
+    requirement: 统计2025年3月各区域的订单总金额
+    expectTables: [customers, orders]
+    expectFields: [REGION, AMOUNT, ORDER_DATE]
+
+  - name: 订单状态分布
+    dtbsSourceId: "876f3f5b41a1729dd140"
+    requirement: 按订单状态统计订单数量
+    expectTables: [orders]
+    expectFields: [STATUS]
+
+  - name: A级客户列表
+    dtbsSourceId: "876f3f5b41a1729dd140"
+    requirement: 查询客户等级为A的客户名称
+    expectTables: [customers]
+    expectFields: [LEVEL, NAME]
+
+  - name: 每个客户的订单数量
+    dtbsSourceId: "876f3f5b41a1729dd140"
+    requirement: 统计每个客户的订单数量
+    expectTables: [customers, orders]
+    expectFields: [CUSTOMER_ID]
+
+  - name: 数量大于2的订单明细
+    dtbsSourceId: "876f3f5b41a1729dd140"
+    requirement: 查询订单明细中数量大于2的产品名称和数量
+    expectTables: [order_items]
+    expectFields: [QUANTITY, PRODUCT_NAME]
