@@ -4031,7 +4031,8 @@ $.inflateChartForm = function(po)
 	{
 		var fields = (dataSetBind.dataSet ? dataSetBind.dataSet.fields : []);
 		var dataSigns = (po.pluginDataSigns(chartPlugin) || []);
-		
+
+		dataSetBind.fieldsEmpty = !(fields && fields.length > 0);
 		dataSetBind.fieldNodes = (po.dataSetFieldsToTreeNodes(fields, dataSetBind, chartPlugin) || []);
 		dataSetBind.bindDataSigns = [];
 		

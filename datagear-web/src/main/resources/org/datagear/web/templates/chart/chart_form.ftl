@@ -154,6 +154,7 @@
 										<@spring.message code='fieldSign' />
 									</label>
 									<div class="field-input col-12">
+										<p-inlinemessage severity="warn" class="mb-2" v-if="dsb.fieldsEmpty"><@spring.message code='chart.dsb.fieldsEmpty.tip' /></p-inlinemessage>
 										<p-treetable :value="dsb.fieldNodes" :scrollable="true"
 											:resizable-columns="true" column-resize-mode="expand"
 											selection-mode="multiple" :meta-key-selection="true" data-key="key" class="table-sm p-component p-inputtext">

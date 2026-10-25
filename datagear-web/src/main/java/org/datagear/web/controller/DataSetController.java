@@ -40,6 +40,7 @@ import org.datagear.analysis.NameAwareUtil;
 import org.datagear.analysis.ResolvedDataSetResult;
 import org.datagear.analysis.support.AbstractResolvableResourceDataSet;
 import org.datagear.analysis.support.ProfileDataSet;
+import org.datagear.analysis.support.SqlDataSet;
 import org.datagear.analysis.support.TemplateResolvedDataSetResult;
 import org.datagear.analysis.support.datasettpl.DataSetFmkTemplateResolvers;
 import org.datagear.analysis.support.datasettpl.TemplateContext;
@@ -67,6 +68,7 @@ import org.datagear.util.IOUtil;
 import org.datagear.util.StringUtil;
 import org.datagear.util.function.OnceSupplier;
 import org.datagear.util.query.PagingData;
+import org.datagear.util.sqlvalidator.SelectWildcardDetector;
 import org.datagear.web.analysis.WebDashboardQueryConverter;
 import org.datagear.web.util.AnalysisProjectAwareSupport;
 import org.datagear.web.util.OperationMessage;
@@ -103,6 +105,8 @@ public class DataSetController extends AbstractDtbsSourceConnController
 
 	@Autowired
 	private WebDashboardQueryConverter webDashboardQueryConverter;
+
+	private SelectWildcardDetector selectWildcardDetector = new SelectWildcardDetector();
 
 	@Autowired
 	private FileSourceService fileSourceService;
@@ -210,7 +214,7 @@ public class DataSetController extends AbstractDtbsSourceConnController
 	@RequestMapping(value = "/saveAdd/" + DataSetEntity.DATA_SET_TYPE_SQL, produces = CONTENT_TYPE_JSON)
 	@ResponseBody
 	public ResponseEntity<OperationMessage> saveAddSql(HttpServletRequest request, HttpServletResponse response,
-			@RequestBody SqlDataSetEntity entity)
+			@RequestBody SqlDataSetEntity entity) throws Throwable
 	{
 		User user = getCurrentUser();
 
@@ -218,6 +222,7 @@ public class DataSetController extends AbstractDtbsSourceConnController
 		inflateSaveEntity(request, entity);
 		trimSqlDataSetEntity(entity);
 		checkSaveSqlDataSetEntity(request, user, entity, null);
+		syncSqlDataSetFields(entity);
 		this.dataSetEntityService.add(user, entity);
 
 		toFormResponseData(request, entity);
@@ -545,7 +550,7 @@ public class DataSetController extends AbstractDtbsSourceConnController
 	@RequestMapping(value = "/saveEdit/" + DataSetEntity.DATA_SET_TYPE_SQL, produces = CONTENT_TYPE_JSON)
 	@ResponseBody
 	public ResponseEntity<OperationMessage> saveEditSql(HttpServletRequest request, HttpServletResponse response,
-			@RequestBody SqlDataSetEntity entity)
+			@RequestBody SqlDataSetEntity entity) throws Throwable
 	{
 		User user = getCurrentUser();
 
@@ -557,6 +562,8 @@ public class DataSetController extends AbstractDtbsSourceConnController
 				{
 					return (SqlDataSetEntity) getByIdForEdit(getDataSetEntityService(), user, entity.getId());
 				}));
+
+		syncSqlDataSetFields(entity);
 
 		this.dataSetEntityService.update(user, entity);
 		
@@ -848,7 +855,7 @@ public class DataSetController extends AbstractDtbsSourceConnController
 
 	@RequestMapping(value = "/preview/" + DataSetEntity.DATA_SET_TYPE_SQL, produces = CONTENT_TYPE_JSON)
 	@ResponseBody
-	public TemplateResolvedDataSetResult previewSql(HttpServletRequest request, HttpServletResponse response,
+	public SqlDataSetPreviewResult previewSql(HttpServletRequest request, HttpServletResponse response,
 			Model springModel, @RequestBody SqlDataSetPreview preview) throws Throwable
 	{
 		User user = getCurrentUser();
@@ -901,9 +908,53 @@ public class DataSetController extends AbstractDtbsSourceConnController
 		return doPreviewSql(entity, query);
 	}
 
-	protected TemplateResolvedDataSetResult doPreviewSql(SqlDataSetEntity entity, DataSetQuery query) throws Exception
+	protected SqlDataSetPreviewResult doPreviewSql(SqlDataSetEntity entity, DataSetQuery query) throws Exception
 	{
-		return entity.resolve(query);
+		TemplateResolvedDataSetResult result = entity.resolve(query);
+
+		SqlDataSetPreviewResult re = new SqlDataSetPreviewResult(result.getResult(), result.getFields(),
+				result.getTemplateResult());
+
+		String sql = result.getTemplateResult();
+		if (StringUtil.isEmpty(sql))
+			sql = entity.getSql();
+
+		re.setSelectWildcard(this.selectWildcardDetector.detect(sql));
+
+		return re;
+	}
+
+	/**
+	 * 同步SQL数据集输出字段。
+	 * <p>
+	 * 输出字段以SQL实际执行的结果列为准，保证数据集字段与查询字段一致。
+	 * 含{@code ${}}模板参数时无参数值，无法执行，跳过同步，沿用客户端提交的字段。
+	 * </p>
+	 *
+	 * @param entity
+	 * @throws Throwable
+	 */
+	protected void syncSqlDataSetFields(SqlDataSetEntity entity) throws Throwable
+	{
+		String sql = entity.getSql();
+
+		if (StringUtil.isEmpty(sql) || sql.contains("${"))
+			return;
+
+		DtbsSourceConnectionFactory connFactory = entity.getDtbsCnFty();
+		DtbsSource dtbsSource = (connFactory == null ? null : connFactory.getDtbsSource());
+
+		if (dtbsSource == null || StringUtil.isEmpty(dtbsSource.getId()))
+			return;
+
+		dtbsSource = getDtbsSourceNotNull(dtbsSource.getId());
+
+		SqlFieldResolvingDataSet dataSet = new SqlFieldResolvingDataSet();
+		dataSet.setSql(sql);
+		dataSet.setConnectionFactory(new DtbsSourceConnectionFactory(getConnectionSource(), dtbsSource));
+		dataSet.setSqlValidator(this.dataSetEntityService.buildSqlValidator(entity));
+
+		entity.setFields(dataSet.resolveFields());
 	}
 
 	@RequestMapping(value = "/resolveSql", produces = CONTENT_TYPE_HTML)
@@ -1531,6 +1582,59 @@ public class DataSetController extends AbstractDtbsSourceConnController
 			return r.getName();
 
 		}, getFileSourceService());
+	}
+
+	/**
+	 * SQL数据集预览结果。
+	 * <p>
+	 * 在结果数据、字段、模板结果之外，返回是否包含SELECT通配符，用于界面提示。
+	 * </p>
+	 */
+	public static class SqlDataSetPreviewResult extends TemplateResolvedDataSetResult
+	{
+		private static final long serialVersionUID = 1L;
+
+		/** 是否包含SELECT通配符 */
+		private boolean selectWildcard = false;
+
+		public SqlDataSetPreviewResult()
+		{
+			super();
+		}
+
+		public SqlDataSetPreviewResult(org.datagear.analysis.DataSetResult result, List<DataSetField> fields,
+				String templateResult)
+		{
+			super(result, fields, templateResult);
+		}
+
+		public boolean isSelectWildcard()
+		{
+			return selectWildcard;
+		}
+
+		public void setSelectWildcard(boolean selectWildcard)
+		{
+			this.selectWildcard = selectWildcard;
+		}
+	}
+
+	/**
+	 * 执行SQL解析结果字段的数据集。
+	 */
+	protected static class SqlFieldResolvingDataSet extends SqlDataSet
+	{
+		private static final long serialVersionUID = 1L;
+
+		public List<DataSetField> resolveFields() throws Throwable
+		{
+			DataSetQuery query = new DataSetQuery();
+			query.setResultFetchSize(1);
+
+			TemplateResolvedDataSetResult result = resolveResult(query, true);
+
+			return (result == null ? new ArrayList<DataSetField>() : result.getFields());
+		}
 	}
 
 	public static class AbstractDataSetPreview<T extends DataSet> implements ControllerForm

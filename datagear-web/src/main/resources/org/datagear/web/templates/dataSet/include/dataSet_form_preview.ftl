@@ -34,6 +34,9 @@
 				<@spring.message code='preview' />
 			</label>
 		</div>
+		<div class="flex-grow-0 pb-2" v-if="pm.selectWildcard">
+			<p-inlinemessage severity="warn"><@spring.message code='dataSet.selectWildcard.tip' /></p-inlinemessage>
+		</div>
 		<div class="flex-grow-1 p-2">
 			<div style="width:50vw;height:50vh;">
 				<p-datatable :value="pm.previewResultDatas" :scrollable="true" scroll-height="flex"
@@ -184,6 +187,9 @@
 					return false;
 				}
 			}
+
+			if(pm.selectWildcard)
+				$.tipWarn("<@spring.message code='dataSet.selectWildcard.tip' />");
 		}
 		
 		return true;
@@ -204,20 +210,22 @@
 
 		pm.previewError = false;
 		pm.previewPanelShow = true;
-		
+		pm.selectWildcard = (response.selectWildcard === true);
+
 		if(!fm.mutableModel && !pm.isReadonlyAction && pm.autoGenerateField)
 		{
 			fm.fields = response.fields;
 			po.inflateFieldTreeNodes(response.fields);
-			
+
 			if(po._prevPreviewFingerprint)
 				po._prevPreviewFingerprint.fields = $.extend(true, [], response.fields);
 		}
-		
+
 		var previewColumns = [];
-		$.each(fm.fields, function(i, f)
+		var previewFields = ((response.fields && response.fields.length > 0) ? response.fields : fm.fields);
+		$.each(previewFields, function(i, f)
 		{
-			previewColumns.push({ name: f.name, label: f.name, style: "" });	
+			previewColumns.push({ name: f.name, label: f.name, style: "" });
 		});
 		
 		if(fm.mutableModel)
@@ -247,6 +255,7 @@
 
 		pm.previewError = true;
 		pm.previewPanelShow = true;
+		pm.selectWildcard = false;
 		
 		var er = $.getResponseJson(jqXHR);
 		var msg = (er && er.data ? er.data : null);
@@ -336,6 +345,7 @@
 		previewAdditionsResult: "",
 		previewTplResult: "",
 		previewError: false,
+		selectWildcard: false,
 		inPreviewRequest: false
 	});
 	
