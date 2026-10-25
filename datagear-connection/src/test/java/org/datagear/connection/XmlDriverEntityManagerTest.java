@@ -465,7 +465,11 @@ public class XmlDriverEntityManagerTest
 			assertTrue(driver.getClass().getClassLoader() instanceof PathClassLoader);
 
 			driverJarFile.delete();
-			assertTrue(driverJarFile.exists());
+			// Windows下已加载的JAR文件无法删除，其他平台可以删除
+			if (File.separatorChar == '\\')
+				assertTrue(driverJarFile.exists());
+			else
+				assertFalse(driverJarFile.exists());
 
 			driverEntityManager.release(driverEntity);
 
