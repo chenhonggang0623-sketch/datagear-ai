@@ -37,10 +37,14 @@
 html{
 	scroll-behavior: smooth;
 	background: var(--lg-bg);
+	width: 100%;
+	overflow-x: hidden;
 }
 
 body.lg{
 	margin: 0;
+	width: 100%;
+	min-height: 100%;
 	background: var(--lg-bg);
 	color: var(--lg-ink);
 	font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -315,6 +319,7 @@ body.lg{
 
 /* 数据海洋 */
 .ocean{
+	overflow: hidden;
 	position: absolute;
 	left: 0;
 	right: 0;

@@ -25,7 +25,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0" />
 <meta name="theme-color" content="#000000" />
 <link href="${contextPath}/favicon.ico" type="images/x-icon" rel="shortcut icon" />
-<link href="${contextPath}/static/css/landing.css" type="text/css" rel="stylesheet" />
+<link href="${contextPath}/static/css/landing.css?v=${clientCacheCode}" type="text/css" rel="stylesheet" />
 <title>DataGear - <@spring.message code='landing.title' /></title>
 </head>
 <body class="lg">
