@@ -105,6 +105,9 @@ public class MainController extends AbstractController
 	@RequestMapping({ "", "/", "/index.html" })
 	public String main(HttpServletRequest request, HttpServletResponse response, Model model)
 	{
+		if (getCurrentUser().isAnonymous())
+			return "/landing";
+
 		this.detectNewVersionScriptResolver.enableIf(request);
 		
 		ModulePermissions mps = getAuthenticationSecurity()

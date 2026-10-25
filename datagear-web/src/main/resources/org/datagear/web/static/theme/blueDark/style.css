@@ -36,3 +36,191 @@
 	background-color: #FFE082;
     color: #121212;
 }
+
+/* Apple 风格深色主题令牌与外壳覆盖 */
+:root{
+	--primary-color: #0a84ff;
+	--primary-color-text: #ffffff;
+	--surface-ground: #000000;
+	--surface-section: #1c1c1e;
+	--surface-card: #1c1c1e;
+	--surface-overlay: #1c1c1e;
+	--text-color: #f5f5f7;
+	--text-color-secondary: #a1a1a6;
+	--border-radius: 12px;
+	--focus-ring: 0 0 0 3px rgba(10, 132, 255, 0.35);
+	--dg-surface-muted: #2c2c2e;
+	--dg-tone-step: #2c2c2e;
+	--dg-logo-color: #0a84ff;
+}
+
+html, body{
+	font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+	-webkit-font-smoothing: antialiased;
+	color: var(--text-color);
+}
+
+body.surface-ground{
+	background: var(--surface-ground);
+}
+
+.page-main-header.p-card{
+	background: #1c1c1e;
+	border: 0;
+	border-bottom: 1px solid var(--dg-tone-step);
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.page-main-menu > .p-card{
+	background: var(--surface-ground);
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.page-main-menu .p-tabmenu .p-tabmenu-nav{
+	background: transparent;
+	border: 0;
+	gap: 6px;
+}
+
+.page-main-menu .p-tabmenu .p-tabmenu-nav .p-tabmenuitem .p-menuitem-link{
+	border: 0;
+	border-radius: 12px;
+	padding: 10px 14px;
+	color: var(--text-color-secondary);
+	font-size: 14px;
+}
+
+.page-main-menu .p-tabmenu .p-tabmenu-nav .p-tabmenuitem .p-menuitem-link:hover{
+	background: rgba(255,255,255,0.06);
+	color: var(--text-color);
+}
+
+.page-main-menu .p-tabmenu .p-tabmenu-nav .p-tabmenuitem.p-highlight .p-menuitem-link{
+	background: #2c2c2e;
+	color: var(--text-color);
+	box-shadow: none;
+}
+
+.page-main-panel.p-card,
+.page-main-panels .p-card{
+	background: #1c1c1e;
+	border: 0;
+	border-radius: 18px;
+	box-shadow: none;
+}
+
+.p-button{
+	border-radius: 980px;
+	font-weight: 500;
+	box-shadow: none;
+}
+
+.p-button.p-button-secondary{
+	background: var(--dg-tone-step);
+	border-color: transparent;
+	color: var(--text-color);
+}
+
+.p-button.p-button-text{
+	color: var(--primary-color);
+}
+
+.p-inputtext, .p-dropdown, .p-multiselect, .p-inputnumber-input, .p-textarea{
+	border-radius: 12px;
+	border-color: transparent;
+	background: var(--dg-surface-muted);
+	box-shadow: none;
+}
+
+.p-inputtext:enabled:focus, .p-dropdown:not(.p-disabled).p-focus, .p-multiselect:not(.p-disabled).p-focus{
+	border-color: var(--primary-color);
+	box-shadow: var(--focus-ring);
+}
+
+.p-datatable .p-datatable-thead > tr > th{
+	background: transparent;
+	color: var(--text-color-secondary);
+	border-color: var(--dg-tone-step);
+	font-weight: 500;
+}
+
+.p-datatable .p-datatable-tbody > tr > td{
+	border-color: #2c2c2e;
+}
+
+.p-datatable .p-datatable-tbody > tr:hover{
+	background: #232325;
+}
+
+.p-dialog{
+	border-radius: 18px;
+	box-shadow: 0 24px 64px rgba(0,0,0,0.55);
+}
+
+.page-login{
+	background: var(--surface-ground);
+}
+
+.page-login .p-card{
+	background: #1c1c1e;
+	border: 0;
+	border-radius: 24px;
+	box-shadow: none;
+	padding: 12px 8px;
+}
+
+.page-login .p-card .p-card-title{
+	font-size: 28px;
+	letter-spacing: -0.02em;
+	font-weight: 600;
+}
+
+*::-webkit-scrollbar-thumb{
+	background-color: #3a3a3c;
+	border-radius: 8px;
+}
+
+/* 外壳细节覆盖：扁平导航与内容留白 */
+.page-main-header.p-card{
+	background: #1c1c1e;
+	border-bottom: 0;
+}
+
+.page-main-content .grid{
+	gap: 14px;
+}
+
+.page-main-content .page-main-panels{
+	padding: 16px 16px 16px 0;
+}
+
+.page-main-menu .p-tabmenu.vertical-tabmenu .p-tabmenu-nav{
+	background: transparent;
+}
+
+.page-main-menu .p-tabmenu.vertical-tabmenu .p-tabmenu-nav .p-tabmenuitem{
+	margin-bottom: 4px;
+}
+
+.page-main-menu .p-tabmenu.vertical-tabmenu .p-tabmenu-nav .p-tabmenuitem .p-menuitem-link{
+	background: transparent;
+	border-radius: 14px;
+	color: var(--text-color-secondary);
+}
+
+.page-main-menu .p-tabmenu.vertical-tabmenu .p-tabmenu-nav .p-tabmenuitem .p-menuitem-link:hover{
+	background: rgba(255,255,255,0.06);
+	color: var(--text-color);
+}
+
+.page-main-menu .p-tabmenu.vertical-tabmenu .p-tabmenu-nav .p-tabmenuitem.p-highlight .p-menuitem-link{
+	background: #2c2c2e;
+	color: var(--text-color);
+}
+
+.page-login .p-card{
+	margin-top: clamp(48px, 12vh, 140px);
+}

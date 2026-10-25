@@ -36,3 +36,224 @@
 	background-color: #FBC02D;
     color: #212529;
 }
+
+/* Apple 风格主题令牌与外壳覆盖 */
+:root{
+	--primary-color: #0071e3;
+	--primary-color-text: #ffffff;
+	--surface-ground: #f5f5f7;
+	--surface-section: #ffffff;
+	--surface-card: #ffffff;
+	--surface-overlay: #ffffff;
+	--text-color: #1d1d1f;
+	--text-color-secondary: #6e6e73;
+	--border-radius: 12px;
+	--focus-ring: 0 0 0 3px rgba(0, 113, 227, 0.25);
+	--dg-surface-muted: #f5f5f7;
+	--dg-tone-step: #e8e8ed;
+	--dg-logo-color: #0071e3;
+}
+
+html, body{
+	font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+	-webkit-font-smoothing: antialiased;
+	color: var(--text-color);
+}
+
+body.surface-ground{
+	background: var(--surface-ground);
+}
+
+/* 顶部栏 */
+.page-main-header.p-card{
+	background: rgba(255,255,255,0.86);
+	backdrop-filter: none;
+	border: 0;
+	border-bottom: 1px solid var(--dg-tone-step);
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.page-main-header .p-button.p-button-text{
+	color: var(--text-color);
+}
+
+/* 左侧菜单 */
+.page-main-menu > .p-card{
+	background: var(--surface-ground);
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.page-main-menu .p-tabmenu .p-tabmenu-nav{
+	background: transparent;
+	border: 0;
+	gap: 6px;
+}
+
+.page-main-menu .p-tabmenu .p-tabmenu-nav .p-tabmenuitem .p-menuitem-link{
+	border: 0;
+	border-radius: 12px;
+	padding: 10px 14px;
+	color: var(--text-color-secondary);
+	font-size: 14px;
+	transition: background-color .2s ease, color .2s ease;
+}
+
+.page-main-menu .p-tabmenu .p-tabmenu-nav .p-tabmenuitem .p-menuitem-link:hover{
+	background: rgba(0,0,0,0.04);
+	color: var(--text-color);
+}
+
+.page-main-menu .p-tabmenu .p-tabmenu-nav .p-tabmenuitem.p-highlight .p-menuitem-link{
+	background: #ffffff;
+	color: var(--text-color);
+	box-shadow: none;
+}
+
+/* 内容卡片 */
+.page-main-panel.p-card,
+.page-main-panels .p-card{
+	background: #ffffff;
+	border: 0;
+	border-radius: 18px;
+	box-shadow: none;
+}
+
+/* 按钮 */
+.p-button{
+	border-radius: 980px;
+	font-weight: 500;
+	box-shadow: none;
+}
+
+.p-button.p-button-primary,
+.p-button:not(.p-button-secondary):not(.p-button-text):not(.p-button-outlined):not(.p-button-success):not(.p-button-danger):not(.p-button-warning):not(.p-button-info){
+	background: var(--primary-color);
+	border-color: var(--primary-color);
+}
+
+.p-button.p-button-secondary{
+	background: var(--dg-tone-step);
+	border-color: transparent;
+	color: var(--text-color);
+}
+
+.p-button.p-button-secondary:hover{
+	background: #dfdfe4;
+	color: var(--text-color);
+}
+
+.p-button.p-button-text{
+	color: var(--primary-color);
+}
+
+.p-button.p-button-text:hover{
+	background: rgba(0,113,227,0.08);
+}
+
+/* 输入 */
+.p-inputtext, .p-dropdown, .p-multiselect, .p-inputnumber-input, .p-textarea{
+	border-radius: 12px;
+	border-color: transparent;
+	background: var(--dg-surface-muted);
+	box-shadow: none;
+}
+
+.p-inputtext:enabled:focus, .p-dropdown:not(.p-disabled).p-focus, .p-multiselect:not(.p-disabled).p-focus{
+	border-color: var(--primary-color);
+	box-shadow: var(--focus-ring);
+}
+
+/* 表格与对话框 */
+.p-datatable .p-datatable-thead > tr > th{
+	background: transparent;
+	color: var(--text-color-secondary);
+	border-color: var(--dg-tone-step);
+	font-weight: 500;
+}
+
+.p-datatable .p-datatable-tbody > tr > td{
+	border-color: #f0f0f2;
+}
+
+.p-datatable .p-datatable-tbody > tr:hover{
+	background: #fafafc;
+}
+
+.p-dialog{
+	border-radius: 18px;
+	box-shadow: 0 24px 64px rgba(0,0,0,0.18);
+}
+
+.p-dialog .p-dialog-header{
+	border-radius: 18px 18px 0 0;
+}
+
+/* 登录页 */
+.page-login{
+	background: var(--surface-ground);
+}
+
+.page-login .p-card{
+	background: #ffffff;
+	border: 0;
+	border-radius: 24px;
+	box-shadow: none;
+	padding: 12px 8px;
+}
+
+.page-login .p-card .p-card-title{
+	font-size: 28px;
+	letter-spacing: -0.02em;
+	font-weight: 600;
+}
+
+/* 滚动条 */
+*::-webkit-scrollbar-thumb{
+	background-color: #d2d2d7;
+	border-radius: 8px;
+}
+
+/* 外壳细节覆盖：扁平导航与内容留白 */
+.page-main-header.p-card{
+	background: #ffffff;
+	border-bottom: 0;
+}
+
+.page-main-content .grid{
+	gap: 14px;
+}
+
+.page-main-content .page-main-panels{
+	padding: 16px 16px 16px 0;
+}
+
+.page-main-menu .p-tabmenu.vertical-tabmenu .p-tabmenu-nav{
+	background: transparent;
+}
+
+.page-main-menu .p-tabmenu.vertical-tabmenu .p-tabmenu-nav .p-tabmenuitem{
+	margin-bottom: 4px;
+}
+
+.page-main-menu .p-tabmenu.vertical-tabmenu .p-tabmenu-nav .p-tabmenuitem .p-menuitem-link{
+	background: transparent;
+	border-radius: 14px;
+	color: var(--text-color-secondary);
+}
+
+.page-main-menu .p-tabmenu.vertical-tabmenu .p-tabmenu-nav .p-tabmenuitem .p-menuitem-link:hover{
+	background: rgba(0,0,0,0.04);
+	color: var(--text-color);
+}
+
+.page-main-menu .p-tabmenu.vertical-tabmenu .p-tabmenu-nav .p-tabmenuitem.p-highlight .p-menuitem-link{
+	background: #ffffff;
+	color: var(--text-color);
+}
+
+.page-login .p-card{
+	margin-top: clamp(48px, 12vh, 140px);
+}
