@@ -28,6 +28,7 @@
 <title>DataGear - <@spring.message code='landing.title' /></title>
 </head>
 <body class="lg">
+<div class="lg-progress" aria-hidden="true"><span></span></div>
 <header class="lg-nav">
 	<a class="lg-brand" href="${contextPath}/">DataGear</a>
 	<nav class="lg-nav-links" aria-label="<@spring.message code='landing.nav.label' />">
@@ -146,6 +147,82 @@ ORDER BY 订单总额 DESC;</code></pre>
 (function()
 {
 	var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	var nav = document.querySelector('.lg-nav');
+	var progress = document.querySelector('.lg-progress span');
+	var heroSea = document.querySelector('.hero-sea');
+	var waves = document.querySelectorAll('.wave');
+	var title = document.getElementById('heroTitle');
+
+	if(!reduceMotion && title)
+	{
+		var text = title.textContent;
+		title.textContent = '';
+
+		for(var i=0; i<text.length; i++)
+		{
+			var span = document.createElement('span');
+			span.className = 'split-char';
+			span.style.setProperty('--i', i);
+			span.textContent = text.charAt(i);
+			title.appendChild(span);
+		}
+	}
+
+	function onScroll()
+	{
+		var y = window.scrollY || document.documentElement.scrollTop;
+		var max = document.documentElement.scrollHeight - window.innerHeight;
+		var ratio = (max > 0 ? Math.min(1, Math.max(0, y / max)) : 0);
+
+		if(progress)
+			progress.style.transform = 'scaleX(' + ratio + ')';
+
+		if(nav)
+			nav.classList.toggle('is-stuck', y > 24);
+
+		if(!reduceMotion && heroSea && waves.length > 0 && y < window.innerHeight)
+		{
+			heroSea.style.transform = 'translateY(' + (y * 0.06) + 'px)';
+
+			for(var j=0; j<waves.length; j++)
+				waves[j].style.setProperty('--parallax', (y * (0.03 + j * 0.015)) + 'px');
+		}
+	}
+
+	window.addEventListener('scroll', onScroll, { passive: true });
+	onScroll();
+
+	var magnet = document.querySelector('.btn-primary');
+
+	if(!reduceMotion && magnet && window.matchMedia('(pointer: fine)').matches)
+	{
+		magnet.addEventListener('pointermove', function(e)
+		{
+			var r = magnet.getBoundingClientRect();
+			var dx = e.clientX - (r.left + r.width / 2);
+			var dy = e.clientY - (r.top + r.height / 2);
+			magnet.style.transform = 'translate(' + (dx * 0.12) + 'px,' + (dy * 0.16) + 'px)';
+		});
+
+		magnet.addEventListener('pointerleave', function()
+		{
+			magnet.style.transform = '';
+		});
+	}
+
+	var cards = document.querySelectorAll('.flow-list li, .ai-demo');
+
+	for(var c=0; c<cards.length; c++)
+	{
+		cards[c].classList.add('spotlight');
+
+		cards[c].addEventListener('pointermove', function(e)
+		{
+			var r = this.getBoundingClientRect();
+			this.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+			this.style.setProperty('--my', (e.clientY - r.top) + 'px');
+		});
+	}
 
 	if(!reduceMotion && 'IntersectionObserver' in window)
 	{
