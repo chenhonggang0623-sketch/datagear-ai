@@ -150,11 +150,32 @@ public class DtbsSourceSqlPrecompileChecker implements SqlPrecompileChecker
 	{
 		try (PreparedStatement ps = cn.prepareStatement(sql))
 		{
+			// PostgreSQL驱动延迟到执行时才解析SQL，请求参数元数据以触达服务端解析
+			if (isPostgreSql(cn))
+				ps.getParameterMetaData();
+
 			return null;
 		}
 		catch (SQLException e)
 		{
 			return truncate("SQL预编译失败：" + e.getMessage());
+		}
+	}
+
+	protected boolean isPostgreSql(Connection cn)
+	{
+		try
+		{
+			String productName = cn.getMetaData().getDatabaseProductName();
+
+			if (productName == null)
+				return false;
+
+			return productName.toLowerCase(Locale.ROOT).contains("postgresql");
+		}
+		catch (SQLException e)
+		{
+			return false;
 		}
 	}
 

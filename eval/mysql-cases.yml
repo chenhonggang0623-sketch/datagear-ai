@@ -5,7 +5,7 @@
 cases:
   - name: 按客户统计订单总金额
     dtbsSourceId: "876f3f5b41a1729dd140"
-    requirement: 按客户统计订单总金额，并按金额倒序排列
+    requirement: 按客户名称统计订单总金额，并按金额倒序排列
     expectTables: [customers, orders]
     expectFields: [NAME, AMOUNT]
 
@@ -47,7 +47,7 @@ cases:
 
   - name: 每个客户的订单数量
     dtbsSourceId: "876f3f5b41a1729dd140"
-    requirement: 统计每个客户的订单数量
+    requirement: 按客户名称统计每个客户的订单数量
     expectTables: [customers, orders]
     expectFields: [CUSTOMER_ID]
 
