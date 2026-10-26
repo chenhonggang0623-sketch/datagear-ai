@@ -41,7 +41,8 @@
 			<p-button label="<@spring.message code='edit' />" @click="onEdit" v-if="!pm.isReadonlyAction"></p-button>
 			<p-button label="<@spring.message code='view' />" @click="onView" :class="{'p-button-secondary': pm.isSelectAction}"></p-button>
 			<p-button label="<@spring.message code='ai.semantic' />" @click="onAiSemantic"
-				class="p-button-secondary" title="<@spring.message code='ai.semantic.buttonTip' />"
+				class="p-button-secondary"
+				v-tooltip.left='{ value: "<@spring.message code='ai.semantic.buttonTip' />", showDelay: 150 }'
 				v-if="!pm.isReadonlyAction && !pm.isSelectAction"></p-button>
 			<p-button label="<@spring.message code='delete' />" @click="onDelete" class="p-button-danger" v-if="!pm.isReadonlyAction"></p-button>
 		</div>

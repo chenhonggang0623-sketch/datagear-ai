@@ -41,6 +41,7 @@
 		</div>
 	</div>
 	<div class="page-content flex-grow-1 overflow-auto">
+		<p-inlinemessage severity="info" class="mb-2 w-full"><@spring.message code='ai.semantic.intro' /></p-inlinemessage>
 		<p-datatable :value="pm.items" :loading="pm.loading" :scrollable="true" scroll-height="flex"
 			:resizable-columns="true" column-resize-mode="expand"
 			v-model:selection="pm.selectedItems" selection-mode="single" data-key="id" striped-rows>
@@ -50,12 +51,44 @@
 					{{formatType(data.type)}}
 				</template>
 			</p-column>
-			<p-column field="tableName" header="<@spring.message code='ai.semantic.table' />"></p-column>
-			<p-column field="columnName" header="<@spring.message code='ai.semantic.column' />"></p-column>
-			<p-column field="name" header="<@spring.message code='ai.semantic.name' />"></p-column>
-			<p-column field="synonyms" header="<@spring.message code='ai.semantic.synonyms' />"></p-column>
-			<p-column field="definition" header="<@spring.message code='ai.semantic.definition' />"></p-column>
-			<p-column field="exampleQuestion" header="<@spring.message code='ai.semantic.exampleQuestion' />"></p-column>
+			<p-column field="tableName" header="<@spring.message code='ai.semantic.table' />">
+				<template #body="{data}">
+					{{data.tableName || "—"}}
+				</template>
+			</p-column>
+			<p-column field="columnName" header="<@spring.message code='ai.semantic.column' />">
+				<template #body="{data}">
+					{{data.columnName || "—"}}
+				</template>
+			</p-column>
+			<p-column field="name" header="<@spring.message code='ai.semantic.name' />">
+				<template #body="{data}">
+					{{data.name || "—"}}
+				</template>
+			</p-column>
+			<p-column field="synonyms" header="<@spring.message code='ai.semantic.synonyms' />">
+				<template #body="{data}">
+					{{data.synonyms || "—"}}
+				</template>
+			</p-column>
+			<p-column field="definition" header="<@spring.message code='ai.semantic.definition' />">
+				<template #body="{data}">
+					{{data.definition || "—"}}
+				</template>
+			</p-column>
+			<p-column field="exampleQuestion" header="<@spring.message code='ai.semantic.exampleQuestion' />">
+				<template #body="{data}">
+					{{data.exampleQuestion || "—"}}
+				</template>
+			</p-column>
+			<template #empty>
+				<div class="flex flex-column align-items-center justify-content-center text-center py-8 px-3">
+					<i class="pi pi-comment text-4xl text-color-secondary mb-3"></i>
+					<p class="m-0 font-medium text-lg"><@spring.message code='ai.semantic.empty.title' /></p>
+					<p class="mt-2 mb-4 text-sm text-color-secondary line-height-3" style="max-width:34rem;"><@spring.message code='ai.semantic.empty.text' /></p>
+					<p-button label="<@spring.message code='ai.semantic.empty.action' />" @click="onAdd"></p-button>
+				</div>
+			</template>
 		</p-datatable>
 	</div>
 	<p-dialog :header="pm.form.title" append-to="body" position="center"
@@ -101,8 +134,8 @@
 					<div class="field grid">
 						<label class="field-label col-12 mb-2"><@spring.message code='ai.semantic.definition' /></label>
 						<div class="field-input col-12">
-							<p-inputtextarea v-model="pm.form.data.definition" rows="3" class="input w-full">
-							</p-inputtextarea>
+							<p-textarea v-model="pm.form.data.definition" rows="3" class="input w-full">
+							</p-textarea>
 						</div>
 					</div>
 					<div class="field grid" v-if="pm.form.data.type == 'EXAMPLE'">
@@ -114,8 +147,8 @@
 					<div class="field grid" v-if="pm.form.data.type == 'EXAMPLE'">
 						<label class="field-label col-12 mb-2"><@spring.message code='ai.semantic.exampleSql' /></label>
 						<div class="field-input col-12">
-							<p-inputtextarea v-model="pm.form.data.exampleSql" rows="6" class="input w-full">
-							</p-inputtextarea>
+							<p-textarea v-model="pm.form.data.exampleSql" rows="6" class="input w-full">
+							</p-textarea>
 						</div>
 					</div>
 					<div class="field grid">
@@ -354,7 +387,8 @@
 	po.loadItems();
 	po.loadTables();
 })
-(po);
+(${pid});
 </script>
+<#include "../include/page_vue_mount.ftl">
 </body>
 </html>

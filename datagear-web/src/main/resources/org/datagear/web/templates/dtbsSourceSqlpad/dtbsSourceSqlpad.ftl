@@ -45,42 +45,52 @@
 			<div class="flex gap-1 flex-wrap align-items-center">
 				<p-button type="button" class="px-4 py-1" @click="onExecute"
 					:icon="pm.executionStatus == pm.executionStatusType.EXECUTING ? 'pi pi-pause' : 'pi pi-play'"
-					title="<@spring.message code='sqlpad.executeWithShortcut' />">
+					:aria-label="executionTip()"
+					v-tooltip.right="{ value: executionTip(), showDelay: 150 }">
 				</p-button>
 				<p-button type="button" icon="pi pi-stop" class="p-button-secondary px-4 py-1 ml-3" @click="onStop"
-					title="<@spring.message code='stop' />">
+					v-tooltip.right="{ value: pm.tips.stop, showDelay: 150 }"
+					aria-label="<@spring.message code='stop' />">
 				</p-button>
 				<p-button type="button" icon="pi pi-check" class="px-4 py-1 ml-3"
 					@click="onCommit" :class="{'p-button-secondary': !pm.waitCommitOrRollback}"
-					title="<@spring.message code='commit' />">
+					v-tooltip.right="{ value: pm.tips.commit, showDelay: 150 }"
+					aria-label="<@spring.message code='commit' />">
 				</p-button>
 				<p-button type="button" icon="pi pi-undo" class="px-4 py-1"
 					@click="onRollback" :class="{'p-button-secondary': !pm.waitCommitOrRollback}"
-					title="<@spring.message code='rollback' />">
+					v-tooltip.right="{ value: pm.tips.rollback, showDelay: 150 }"
+					aria-label="<@spring.message code='rollback' />">
 				</p-button>
 				<span class="p-inputgroup inline-flex w-auto">
 					<p-inputtext v-model="fm.sqlDelimiter" class="py-1 ml-3" style="width:6rem;"
-						title="<@spring.message code='sqlpad.sqlDelimiter' />">
+						v-tooltip.right="{ value: pm.tips.sqlDelimiter, showDelay: 150 }"
+						aria-label="<@spring.message code='sqlpad.sqlDelimiter' />">
 					</p-inputtext>
 					<p-button type="button" icon="pi pi-flag" class="p-button-secondary px-4 py-1" @click="onDefineSqlDelimiter"
-						title="<@spring.message code='sqlpad.insertSqlDelimiterDefine' />">
+						v-tooltip.right="{ value: pm.tips.defineSqlDelimiter, showDelay: 150 }"
+						aria-label="<@spring.message code='sqlpad.insertSqlDelimiterDefine' />">
 					</p-button>
 					<p-button type="button" icon="pi pi-flag-fill" class="p-button-secondary px-4 py-1" @click="onInsertSqlDelimiter"
-						title="<@spring.message code='sqlpad.insertSqlDelimiter' />">
+						v-tooltip.right="{ value: pm.tips.insertSqlDelimiter, showDelay: 150 }"
+						aria-label="<@spring.message code='sqlpad.insertSqlDelimiter' />">
 					</p-button>
 				</span>
 				<p-button type="button" icon="pi pi-trash" class="p-button-secondary px-4 py-1 ml-3" @click="onClearSql"
-					title="<@spring.message code='sqlpad.clearEditSql' />">
+					v-tooltip.right="{ value: pm.tips.clearSql, showDelay: 150 }"
+					aria-label="<@spring.message code='sqlpad.clearEditSql' />">
 				</p-button>
 			</div>
 			<div class="flex gap-1 flex-wrap justify-content-end">
 				<p-button type="button" icon="pi pi-history" class="p-button-secondary px-4 py-1"
 					aria:haspopup="true" aria-controls="${pid}sqlHistoryPanel"
-					@click="onToggleSqlHistoryPanel" title="<@spring.message code='sqlHistory' />">
+					@click="onToggleSqlHistoryPanel" v-tooltip.left="{ value: pm.tips.sqlHistory, showDelay: 150 }"
+					aria-label="<@spring.message code='sqlHistory' />">
 				</p-button>
 				<p-button type="button" icon="pi pi-cog" class="p-button-secondary px-4 py-1"
 					aria:haspopup="true" aria-controls="${pid}setPanelPanel"
-					@click="onToggleSetPanel" title="<@spring.message code='set' />">
+					@click="onToggleSetPanel" v-tooltip.left="{ value: pm.tips.setting, showDelay: 150 }"
+					aria-label="<@spring.message code='set' />">
 				</p-button>
 			</div>
 		</div>
@@ -119,6 +129,8 @@
 								<span class="p-tabview-title custom-title">{{tab.title}}</span>
 								<p-button type="button" icon="pi pi-angle-down"
 									class="context-menu-btn p-button-xs p-button-secondary p-button-text p-button-rounded"
+									:aria-label="pm.tips.tabMenu"
+									v-tooltip.bottom="{ value: pm.tips.tabMenu, showDelay: 150 }"
 									@click="onSqlpadTabMenuToggle($event, tab)" aria-haspopup="true" aria-controls="${pid}sqlpadTabMenu">
 								</p-button>
 							</template>
@@ -902,6 +914,21 @@
 		executionStatus: po.executionStatusType.STOPPED,
 		executionStatusType: po.executionStatusType,
 		waitCommitOrRollback: false,
+		tips:
+		{
+			execute: "<@spring.message code='sqlpad.executeWithShortcut' />",
+			pause: "<@spring.message code='sqlpad.pauseExecutionWithShortcut' />",
+			stop: "<@spring.message code='stop' />",
+			commit: "<@spring.message code='commit' />",
+			rollback: "<@spring.message code='rollback' />",
+			sqlDelimiter: "<@spring.message code='sqlpad.sqlDelimiter' />",
+			defineSqlDelimiter: "<@spring.message code='sqlpad.insertSqlDelimiterDefine' />",
+			insertSqlDelimiter: "<@spring.message code='sqlpad.insertSqlDelimiter' />",
+			clearSql: "<@spring.message code='sqlpad.clearEditSql' />",
+			sqlHistory: "<@spring.message code='sqlHistory' />",
+			setting: "<@spring.message code='set' />",
+			tabMenu: "<@spring.message code='sqlpad.tabMenu' />"
+		},
 		setFormModel: setFormModel,
 		commitModeOptions:
 		[
@@ -1108,6 +1135,12 @@
 	
 	po.vueMethod(
 	{
+		executionTip: function()
+		{
+			var pm = po.vuePageModel();
+
+			return (pm.executionStatus == pm.executionStatusType.EXECUTING ? pm.tips.pause : pm.tips.execute);
+		},
 		onExecute: function()
 		{
 			po.handleExecute();

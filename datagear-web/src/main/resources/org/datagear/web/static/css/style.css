@@ -1021,3 +1021,10 @@ label.required-label::before,
 .chart-plugin-manual a:hover{
 	color: var(--primary-600);
 }
+/* 提示气泡：PrimeVue 主题默认 max-width 只有 200px，较长的中文说明会被挤成多行 */
+.p-tooltip.p-component{
+	max-width: 24rem;
+}
+.p-tooltip .p-tooltip-text{
+	line-height: 1.5;
+}

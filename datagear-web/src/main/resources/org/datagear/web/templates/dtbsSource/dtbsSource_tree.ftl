@@ -75,7 +75,7 @@
 			<div class="flex justify-content-end align-items-center pb-1 flex-grow-0" v-if="!pm.isReadonlyAction">
 				<p-button type="button" label="<@spring.message code='ai.semantic' />"
 					class="p-button-secondary p-button-sm" @click="onAiSemantic"
-					title="<@spring.message code='ai.semantic.buttonTip' />">
+					v-tooltip.left='{ value: "<@spring.message code='ai.semantic.buttonTip' />", showDelay: 150 }'>
 				</p-button>
 			</div>
 			<p-tabview v-model:active-index="pm.dtbsSourceTabs.activeIndex" :scrollable="true" @tab-change="onDtbsSourceTabChange"
