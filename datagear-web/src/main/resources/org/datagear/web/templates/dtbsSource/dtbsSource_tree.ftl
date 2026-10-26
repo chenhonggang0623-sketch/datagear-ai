@@ -55,9 +55,6 @@
 								@click="onToggleDtbsSourceOptMenu">
 							</p-button>
 						</div>
-						<p-button type="button" label="<@spring.message code='ai.semantic' />"
-							class="p-button-secondary ml-1" @click="onAiSemantic" v-if="!pm.isReadonlyAction">
-						</p-button>
 						<p-button type="button" icon="pi pi-angle-down"
 							aria-haspopup="true" aria-controls="${pid}dtbsSourceOptMenu"
 							@click="onToggleDtbsSourceOptMenu" v-if="pm.isReadonlyAction">
@@ -74,9 +71,15 @@
 				</div>
 			</div>
 		</div>
-		<div class="dtbsSource-tabs-wrapper col-9 pl-3 pt-1 overflow-auto">
+		<div class="dtbsSource-tabs-wrapper col-9 pl-3 pt-1 overflow-auto flex flex-column">
+			<div class="flex justify-content-end align-items-center pb-1 flex-grow-0" v-if="!pm.isReadonlyAction">
+				<p-button type="button" label="<@spring.message code='ai.semantic' />"
+					class="p-button-secondary p-button-sm" @click="onAiSemantic"
+					title="<@spring.message code='ai.semantic.buttonTip' />">
+				</p-button>
+			</div>
 			<p-tabview v-model:active-index="pm.dtbsSourceTabs.activeIndex" :scrollable="true" @tab-change="onDtbsSourceTabChange"
-				@tab-click="onDtbsSourceTabClick" class="contextmenu-tabview light-tabview hide-default-title h-full flex-tabview flex flex-column overflow-auto" :class="{'opacity-0': pm.dtbsSourceTabs.items.length == 0}">
+				@tab-click="onDtbsSourceTabClick" class="contextmenu-tabview light-tabview hide-default-title flex-grow-1 flex-tabview flex flex-column overflow-auto" :class="{'opacity-0': pm.dtbsSourceTabs.items.length == 0}">
 				<!--
 				注意：p-tabpanel组件必须设置header属性，且值不能重复，否则，删除前置卡片会导致后后置卡片重绘。
 				所以，这里将header设置为id，并使用hide-default-title样式类自定义标题
