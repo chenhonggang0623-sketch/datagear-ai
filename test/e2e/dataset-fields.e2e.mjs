@@ -130,10 +130,10 @@ function dataSetBody(name, sql, fields, dtbsSourceId)
 	};
 }
 
-async function previewSql(sql, dtbsSourceId)
+async function previewSql(sql, dtbsSourceId, fields)
 {
 	const result = await requestJson('/dataSet/preview/SQL', {
-		dataSet: { name: 'e2e-preview', sql, dtbsCnFty: { dtbsSource: { id: dtbsSourceId } }, fields: [] },
+		dataSet: { name: 'e2e-preview', sql, dtbsCnFty: { dtbsSource: { id: dtbsSourceId } }, fields: (fields || []) },
 		query: { resultFetchSize: 10, paramValues: {} }
 	});
 
@@ -166,6 +166,17 @@ async function testPreviewExplicitFields(dtbsSourceId)
 	log('预览：显式字段只返回查询列',
 		assertSame(fieldNames(result.fields), expected(['ID', 'NAME'])) && result.selectWildcard === false,
 		JSON.stringify(fieldNames(result.fields)) + ', selectWildcard=' + result.selectWildcard);
+}
+
+async function testPreviewIgnoresStaleFields(dtbsSourceId)
+{
+	// 编辑已有数据集时表单里可能留着旧字段定义，预览列仍应以SQL实际结果为准
+	const sql = `SELECT ID, NAME FROM ${TABLE}`;
+	const result = await previewSql(sql, dtbsSourceId, [ { name: 'ID' }, { name: 'NAME' }, { name: 'STALE_COL' } ]);
+
+	log('预览：查询未返回的旧字段不出现在列里',
+		assertSame(fieldNames(result.fields), expected(['ID', 'NAME'])),
+		JSON.stringify(fieldNames(result.fields)));
 }
 
 async function testPreviewSelectStar(dtbsSourceId)
@@ -282,6 +293,7 @@ async function main()
 	console.log(`使用数据源：${dtbsSourceId}，表：${TABLE}`);
 
 	await testPreviewExplicitFields(dtbsSourceId);
+	await testPreviewIgnoresStaleFields(dtbsSourceId);
 	await testPreviewSelectStar(dtbsSourceId);
 	await testPreviewFunctionStar(dtbsSourceId);
 	await testSaveSyncFields(dtbsSourceId);

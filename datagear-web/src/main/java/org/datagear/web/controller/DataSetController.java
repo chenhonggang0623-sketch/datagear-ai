@@ -910,6 +910,10 @@ public class DataSetController extends AbstractDtbsSourceConnController
 
 	protected SqlDataSetPreviewResult doPreviewSql(SqlDataSetEntity entity, DataSetQuery query) throws Exception
 	{
+		// 预览列以SQL实际返回的结果列为准。字段定义里带表达式的需要保留（这类列由表达式产出），
+		// 其余普通字段只用于合并标签、类型等元数据，不能因为SQL没返回而仍出现在预览里
+		entity.setFields(extractExpressionFields(entity.getFields()));
+
 		TemplateResolvedDataSetResult result = entity.resolve(query);
 
 		SqlDataSetPreviewResult re = new SqlDataSetPreviewResult(result.getResult(), result.getFields(),
@@ -920,6 +924,31 @@ public class DataSetController extends AbstractDtbsSourceConnController
 			sql = entity.getSql();
 
 		re.setSelectWildcard(this.selectWildcardDetector.detect(sql));
+
+		return re;
+	}
+
+	/**
+	 * 提取带表达式的字段。
+	 * <p>
+	 * 这类字段的列由表达式计算产出，SQL 结果里本来就没有，预览时需要保留。
+	 * </p>
+	 *
+	 * @param fields
+	 * @return 非{@code null}列表
+	 */
+	protected List<DataSetField> extractExpressionFields(List<? extends DataSetField> fields)
+	{
+		List<DataSetField> re = new ArrayList<DataSetField>();
+
+		if (fields != null)
+		{
+			for (DataSetField field : fields)
+			{
+				if (!StringUtil.isEmpty(field.getExpression()))
+					re.add(field);
+			}
+		}
 
 		return re;
 	}
