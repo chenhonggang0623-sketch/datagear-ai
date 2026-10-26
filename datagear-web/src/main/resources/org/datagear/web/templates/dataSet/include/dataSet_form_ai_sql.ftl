@@ -27,10 +27,10 @@
 						<@spring.message code='ai.sql.requirement' />
 					</label>
 					<div class="field-input col-12">
-						<p-inputtextarea id="${pid}aiSqlRequirement" v-model="pm.aiSql.requirement"
+						<p-textarea id="${pid}aiSqlRequirement" v-model="pm.aiSql.requirement"
 							rows="3" maxlength="2000" class="input w-full"
 							placeholder="<@spring.message code='ai.sql.requirement.placeholder' />">
-						</p-inputtextarea>
+						</p-textarea>
 					</div>
 				</div>
 				<div class="flex justify-content-center gap-2 py-2">
@@ -49,9 +49,9 @@
 						<@spring.message code='ai.sql.result' />
 					</label>
 					<div class="field-input col-12">
-						<p-inputtextarea id="${pid}aiSqlResult" v-model="pm.aiSql.sql"
+						<p-textarea id="${pid}aiSqlResult" v-model="pm.aiSql.sql"
 							rows="10" readonly class="input w-full">
-						</p-inputtextarea>
+						</p-textarea>
 					</div>
 				</div>
 			</div>

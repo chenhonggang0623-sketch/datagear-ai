@@ -46,9 +46,9 @@
 		<div class="field grid">
 			<label class="field-label col-12 mb-2"><@spring.message code='ai.sql.requirement' /></label>
 			<div class="field-input col-12">
-				<p-inputtextarea v-model="pm.form.requirement" rows="3" maxlength="2000"
+				<p-textarea v-model="pm.form.requirement" rows="3" maxlength="2000"
 					class="input w-full" placeholder="<@spring.message code='ai.dashboard.requirement.placeholder' />">
-				</p-inputtextarea>
+				</p-textarea>
 			</div>
 		</div>
 		<div class="field grid">
@@ -56,8 +56,8 @@
 				<@spring.message code='ai.dashboard.sql' />
 			</label>
 			<div class="field-input col-12">
-				<p-inputtextarea v-model="pm.form.sql" rows="8" class="input w-full">
-				</p-inputtextarea>
+				<p-textarea v-model="pm.form.sql" rows="8" class="input w-full">
+				</p-textarea>
 				<div class="flex justify-content-end gap-2 pt-1">
 					<p-button type="button" label="<@spring.message code='ai.dashboard.generateSql' />"
 						class="p-button-sm p-button-secondary" :loading="pm.form.generatingSql"
