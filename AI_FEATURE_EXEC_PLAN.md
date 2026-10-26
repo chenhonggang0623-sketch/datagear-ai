@@ -18,7 +18,7 @@
 | P3 | 生成服务编排与生成记录 | 已完成 |
 | P4 | Web 接口与权限 | 已完成（运行期验证并入 P6） |
 | P5 | 数据集 SQL 表单前端改造 | 已完成（页面运行验证并入 P6） |
-| P6 | 切片一整体验收 | 待开始 |
+| P6 | 切片一整体验收 | 已完成（2026-10-26 复验） |
 | P7 | 看板计划模型与校验 | 已完成 |
 | P8 | 看板 HTML 拼装与预览 | 已完成 |
 | P9 | 看板保存链路 | 已完成 |
@@ -277,6 +277,41 @@ mvn -pl datagear-ai -am test
 环境限制：
 
 - Derby 驱动经平台路径类加载器注册后无法被 `DriverManager` 识别（`No Driver named [org.apache.derby.jdbc.EmbeddedDriver] found`），改用 SQLite 驱动完成端到端验证；该问题与本次改动无关
+
+### 复验记录（2026-10-26）
+
+环境：本地实例 `http://localhost:50401`，账号 `admin`，数据源 `SQLite-E2E`（表 `customers`）。
+
+按页面逐个打开验证，覆盖 AI 全部入口与本次改动的公共控件：
+
+| 页面 | 验证内容 | 结果 |
+|---|---|---|
+| AI语义层 `/ai/semantic/manage` | 说明条、空态引导、新增表单（含两个多行输入）、保存后列表与空字段占位 | 通过 |
+| AI文件建模 `/ai/file/add` | 页面渲染、上传控件、三个操作按钮 | 通过 |
+| AI生成看板 `/ai/dashboard/add` | 需求描述与报表 SQL 两个多行输入 | 通过 |
+| 数据集 AI生成SQL 对话框 | 需求输入框渲染与占位文案 | 通过 |
+| 数据源数据浏览 `/dtbsSourceData/{id}/{table}/manage` | 表头与数据行 | 通过 |
+| 数据源数据编辑 `/dtbsSourceData/{id}/{table}/add` | 字段控件与保存按钮 | 通过 |
+| SQL工作台 `/dtbsSourceSqlpad/{id}` | 工具栏全部图标按钮的悬停提示 | 通过 |
+
+控制台无错误。
+
+复验中发现并修复的缺陷：
+
+1. `ai_semantic_table.ftl` 脚本结尾写成 `(po)` 且缺少 `page_vue_mount.ftl`，Vue 从未挂载，页面只剩表头，表现为「每一列都没数据」
+2. `ai_file_form.ftl` 同一写法问题，AI文件建模页面是完全空壳
+3. `p-inputtextarea` 在 PrimeVue 3.34 已更名为 `Textarea`，打包资源中不存在该组件：语义层「业务含义/口径」「示例SQL」、AI看板「需求描述」「报表SQL」、数据集「需求描述」「生成结果」六个输入框此前完全不显示
+4. SQL 工作台 9 个纯图标按钮只有浏览器原生 `title`，悬停约 1 秒后才出现系统灰框；统一改为 `v-tooltip` 深色气泡，执行按钮在运行中切换为「暂停」
+5. PrimeVue 主题把 tooltip 限死 `max-width:200px`，较长中文被挤成多行，提升到 `24rem`
+
+沉淀的回归手段：
+
+- 新增 `TemplateAssetScanTest`（`mvn test` 阶段执行），扫描模板中的 `p-*` 组件是否都存在于打包的 PrimeVue 资源、独立页面是否挂载 Vue、脚本结尾是否为 `(${pid})`
+- 已用违规模板验证该测试确实会失败并给出文件名，随后移除
+
+遗留：
+
+- 页面是否真正渲染仍依赖上述静态扫描加人工检查；「生成 SQL → 采纳 → 保存看板」主链路尚无自动化 e2e，`test/e2e/` 目前只有数据集字段同步一条脚本
 
 ---
 
