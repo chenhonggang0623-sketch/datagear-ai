@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="org.datagear.management.domain.AiReportTaskHistoryEntity">
+
+	<insert id="insert">
+		INSERT INTO DATAGEAR_AI_REPORT_TASK_HISTORY
+			(
+			AIRTH_ID, AIRTH_TASK_ID, AIRTH_START_TIME,
+			AIRTH_END_TIME, AIRTH_SUCCESS, AIRTH_MESSAGE
+			)
+		VALUES
+			(
+			#{entity.id}, #{entity.taskId}, #{entity.startTime, jdbcType=TIMESTAMP},
+			#{entity.endTime, jdbcType=TIMESTAMP}, #{entity.success, jdbcType=VARCHAR},
+			#{entity.message, jdbcType=VARCHAR}
+			)
+	</insert>
+
+	<update id="update">
+		UPDATE DATAGEAR_AI_REPORT_TASK_HISTORY SET
+			AIRTH_END_TIME = #{entity.endTime, jdbcType=TIMESTAMP},
+			AIRTH_SUCCESS = #{entity.success, jdbcType=VARCHAR},
+			AIRTH_MESSAGE = #{entity.message, jdbcType=VARCHAR}
+		WHERE
+			AIRTH_ID = #{entity.id}
+	</update>
+
+	<delete id="deleteById">
+		DELETE FROM DATAGEAR_AI_REPORT_TASK_HISTORY
+		WHERE
+			AIRTH_ID = #{id}
+	</delete>
+
+	<select id="getById" resultType="org.datagear.management.domain.AiReportTaskHistoryEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			T.${_iq_}id${_iq_} = #{id}
+	</select>
+
+	<select id="query" resultType="org.datagear.management.domain.AiReportTaskHistoryEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+		<include refid="common.queryOrder" />
+	</select>
+
+	<select id="queryByTask" resultType="org.datagear.management.domain.AiReportTaskHistoryEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			T.${_iq_}taskId${_iq_} = #{taskId, jdbcType=VARCHAR}
+		ORDER BY
+			T.${_iq_}startTime${_iq_} DESC
+	</select>
+
+	<select id="pagingQueryCount" resultType="int">
+		SELECT
+			COUNT(*)
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+	</select>
+
+	<select id="pagingQuery" resultType="org.datagear.management.domain.AiReportTaskHistoryEntity">
+		<include refid="common.pagingQueryHead" />
+			SELECT
+				T.*
+			FROM
+				(<include refid="queryView" />) T
+			WHERE
+				<include refid="queryCondition" />
+			<include refid="common.queryOrder" />
+		<include refid="common.pagingQueryFoot" />
+	</select>
+
+	<sql id="queryView">
+		SELECT
+			A.AIRTH_ID AS ${_iq_}id${_iq_},
+			A.AIRTH_TASK_ID AS ${_iq_}taskId${_iq_},
+			A.AIRTH_START_TIME AS ${_iq_}startTime${_iq_},
+			A.AIRTH_END_TIME AS ${_iq_}endTime${_iq_},
+			A.AIRTH_SUCCESS AS ${_iq_}success${_iq_},
+			A.AIRTH_MESSAGE AS ${_iq_}message${_iq_}
+		FROM
+			DATAGEAR_AI_REPORT_TASK_HISTORY A
+	</sql>
+
+	<sql id="queryCondition">
+		1 = 1
+		<if test="taskId != null">
+		AND ${_iq_}taskId${_iq_} = #{taskId, jdbcType=VARCHAR}
+		</if>
+	</sql>
+</mapper>

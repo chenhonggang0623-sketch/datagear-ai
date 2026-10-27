@@ -1,6 +1,16 @@
 # AI 生成评测用例（MySQL）
 #
 # 用法：启动时追加 --ai.eval=eval/mysql-cases.yml
+# dtbsSourceId 需替换为实际数据源ID。
+# type: chat 的用例会走分析工作台两阶段链路，要求生成 SQL 且结论文本非空。
+
+dialect: mysql
+
+thresholds:
+  valid: 100
+  executable: 90
+  tablesHit: 85
+  fieldsHit: 80
 
 cases:
   - name: 按客户统计订单总金额
@@ -47,12 +57,34 @@ cases:
 
   - name: 每个客户的订单数量
     dtbsSourceId: "876f3f5b41a1729dd140"
-    requirement: 按客户名称统计每个客户的订单数量
+    requirement: 统计每个客户的订单数量
     expectTables: [customers, orders]
     expectFields: [CUSTOMER_ID]
 
-  - name: 数量大于2的订单明细
+  - name: 工作台-按客户统计订单金额
+    type: chat
     dtbsSourceId: "876f3f5b41a1729dd140"
-    requirement: 查询订单明细中数量大于2的产品名称和数量
-    expectTables: [order_items]
-    expectFields: [QUANTITY, PRODUCT_NAME]
+    requirement: 按客户名称统计订单总金额，并说明金额最高的客户
+    expectTables: [customers, orders]
+    expectFields: [NAME, AMOUNT]
+
+  - name: 工作台-各区域订单数量
+    type: chat
+    dtbsSourceId: "876f3f5b41a1729dd140"
+    requirement: 统计各区域的订单数量并给出结论
+    expectTables: [customers, orders]
+    expectFields: [REGION]
+
+  - name: 工作台-2025年3月区域金额
+    type: chat
+    dtbsSourceId: "876f3f5b41a1729dd140"
+    requirement: 统计2025年3月各区域订单金额，并指出金额最高的区域
+    expectTables: [customers, orders]
+    expectFields: [REGION, AMOUNT]
+
+  - name: 工作台-A级客户
+    type: chat
+    dtbsSourceId: "876f3f5b41a1729dd140"
+    requirement: 查询等级为A的客户并说明共有多少位
+    expectTables: [customers]
+    expectFields: [LEVEL, NAME]

@@ -1,0 +1,90 @@
+# AI 生成评测用例（SQLite）
+#
+# 用法：启动时追加 --ai.eval=eval/sqlite-cases.yml
+# dtbsSourceId 需替换为实际数据源ID。
+# type: chat 的用例会走分析工作台两阶段链路，要求生成 SQL 且结论文本非空。
+
+dialect: sqlite
+
+thresholds:
+  valid: 100
+  executable: 90
+  tablesHit: 85
+  fieldsHit: 80
+
+cases:
+  - name: 按客户统计订单总金额
+    dtbsSourceId: "14be865c81a16295a584"
+    requirement: 按客户名称统计订单总金额，并按金额倒序排列
+    expectTables: [customers, orders]
+    expectFields: [NAME, AMOUNT]
+
+  - name: 各区域订单数量与金额
+    dtbsSourceId: "14be865c81a16295a584"
+    requirement: 使用 customers 与 orders 表，统计各区域的订单数量和订单总金额
+    expectTables: [customers, orders]
+    expectFields: [REGION, AMOUNT]
+
+  - name: 已支付订单明细
+    dtbsSourceId: "14be865c81a16295a584"
+    requirement: 查询已支付订单的订单编号和金额
+    expectTables: [orders]
+    expectFields: [ORDER_NO, AMOUNT]
+
+  - name: 产品销售数量与销售额
+    dtbsSourceId: "14be865c81a16295a584"
+    requirement: 统计每个产品的销售数量和销售额
+    expectTables: [order_items]
+    expectFields: [PRODUCT_NAME, QUANTITY, PRICE]
+
+  - name: 2025年3月各区域订单金额
+    dtbsSourceId: "14be865c81a16295a584"
+    requirement: 统计2025年3月各区域的订单总金额
+    expectTables: [customers, orders]
+    expectFields: [REGION, AMOUNT, ORDER_DATE]
+
+  - name: 订单状态分布
+    dtbsSourceId: "14be865c81a16295a584"
+    requirement: 按订单状态统计订单数量
+    expectTables: [orders]
+    expectFields: [STATUS]
+
+  - name: A级客户列表
+    dtbsSourceId: "14be865c81a16295a584"
+    requirement: 查询客户等级为A的客户名称
+    expectTables: [customers]
+    expectFields: [LEVEL, NAME]
+
+  - name: 每个客户的订单数量
+    dtbsSourceId: "14be865c81a16295a584"
+    requirement: 统计每个客户的订单数量
+    expectTables: [customers, orders]
+    expectFields: [CUSTOMER_ID]
+
+  - name: 工作台-按客户统计订单金额
+    type: chat
+    dtbsSourceId: "14be865c81a16295a584"
+    requirement: 按客户名称统计订单总金额，并说明金额最高的客户
+    expectTables: [customers, orders]
+    expectFields: [NAME, AMOUNT]
+
+  - name: 工作台-各区域订单数量
+    type: chat
+    dtbsSourceId: "14be865c81a16295a584"
+    requirement: 统计各区域的订单数量并给出结论
+    expectTables: [customers, orders]
+    expectFields: [REGION]
+
+  - name: 工作台-2025年3月区域金额
+    type: chat
+    dtbsSourceId: "14be865c81a16295a584"
+    requirement: 统计2025年3月各区域订单金额，并指出金额最高的区域
+    expectTables: [customers, orders]
+    expectFields: [REGION, AMOUNT]
+
+  - name: 工作台-A级客户
+    type: chat
+    dtbsSourceId: "14be865c81a16295a584"
+    requirement: 查询等级为A的客户并说明共有多少位
+    expectTables: [customers]
+    expectFields: [LEVEL, NAME]

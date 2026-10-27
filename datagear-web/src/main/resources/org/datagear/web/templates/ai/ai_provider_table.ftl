@@ -137,6 +137,23 @@
 							<label for="${pid}sampleStats"><@spring.message code='ai.provider.sampleStats' /></label>
 						</div>
 					</div>
+					<div class="field grid">
+						<div class="field-input col-12 flex align-items-center gap-2">
+							<p-checkbox id="${pid}sendResultRows" v-model="pm.form.data.sendResultRows" :binary="true">
+							</p-checkbox>
+							<label for="${pid}sendResultRows"><@spring.message code='ai.provider.sendResultRows' /></label>
+						</div>
+					</div>
+					<div class="field grid">
+						<label for="${pid}dailyTokenQuota" class="field-label col-12 mb-2 md:col-4 md:mb-0">
+							<@spring.message code='ai.provider.dailyTokenQuota' />
+						</label>
+						<div class="field-input col-12 md:col-8">
+							<p-inputnumber id="${pid}dailyTokenQuota" v-model="pm.form.data.dailyTokenQuota"
+								:min="0" :max="100000000" class="input w-full">
+							</p-inputnumber>
+						</div>
+					</div>
 				</div>
 				<div class="page-form-foot flex-grow-0 flex justify-content-center gap-2 pt-2">
 					<p-button type="button" label="<@spring.message code='save' />"
@@ -190,7 +207,9 @@
 				timeout: 60,
 				maxTokens: 2048,
 				enabled: true,
-				sampleStats: false
+				sampleStats: false,
+				sendResultRows: false,
+				dailyTokenQuota: 0
 			};
 			pm.form.show = true;
 		},
@@ -217,7 +236,9 @@
 				timeout: item.timeout,
 				maxTokens: item.maxTokens,
 				enabled: item.enabled,
-				sampleStats: item.sampleStats
+				sampleStats: item.sampleStats,
+				sendResultRows: item.sendResultRows,
+				dailyTokenQuota: item.dailyTokenQuota
 			};
 			pm.form.show = true;
 		},

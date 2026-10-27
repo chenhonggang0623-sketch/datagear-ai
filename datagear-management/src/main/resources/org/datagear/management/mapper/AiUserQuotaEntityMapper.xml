@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="org.datagear.management.domain.AiUserQuotaEntity">
+
+	<insert id="insert">
+		INSERT INTO DATAGEAR_AI_USER_QUOTA
+			(
+			AIUQ_USER_ID, AIUQ_DAILY_TOKEN_QUOTA, AIUQ_UPDATE_TIME
+			)
+		VALUES
+			(
+			#{entity.id}, #{entity.dailyTokenQuota, jdbcType=INTEGER}, #{entity.updateTime, jdbcType=TIMESTAMP}
+			)
+	</insert>
+
+	<update id="update">
+		UPDATE DATAGEAR_AI_USER_QUOTA SET
+			AIUQ_DAILY_TOKEN_QUOTA = #{entity.dailyTokenQuota, jdbcType=INTEGER},
+			AIUQ_UPDATE_TIME = #{entity.updateTime, jdbcType=TIMESTAMP}
+		WHERE
+			AIUQ_USER_ID = #{entity.id}
+	</update>
+
+	<delete id="deleteById">
+		DELETE FROM DATAGEAR_AI_USER_QUOTA
+		WHERE
+			AIUQ_USER_ID = #{id}
+	</delete>
+
+	<select id="getById" resultType="org.datagear.management.domain.AiUserQuotaEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			T.${_iq_}id${_iq_} = #{id}
+	</select>
+
+	<select id="getAll" resultType="org.datagear.management.domain.AiUserQuotaEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		<include refid="common.queryOrder" />
+	</select>
+
+	<select id="query" resultType="org.datagear.management.domain.AiUserQuotaEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+		<include refid="common.queryOrder" />
+	</select>
+
+	<select id="pagingQueryCount" resultType="int">
+		SELECT
+			COUNT(*)
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+	</select>
+
+	<select id="pagingQuery" resultType="org.datagear.management.domain.AiUserQuotaEntity">
+		<include refid="common.pagingQueryHead" />
+			SELECT
+				T.*
+			FROM
+				(<include refid="queryView" />) T
+			WHERE
+				<include refid="queryCondition" />
+			<include refid="common.queryOrder" />
+		<include refid="common.pagingQueryFoot" />
+	</select>
+
+	<sql id="queryView">
+		SELECT
+			A.AIUQ_USER_ID AS ${_iq_}id${_iq_},
+			A.AIUQ_DAILY_TOKEN_QUOTA AS ${_iq_}dailyTokenQuota${_iq_},
+			A.AIUQ_UPDATE_TIME AS ${_iq_}updateTime${_iq_}
+		FROM
+			DATAGEAR_AI_USER_QUOTA A
+	</sql>
+
+	<sql id="queryCondition">
+		1 = 1
+	</sql>
+</mapper>

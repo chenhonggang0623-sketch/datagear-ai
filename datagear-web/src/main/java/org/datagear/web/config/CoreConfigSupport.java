@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
@@ -61,15 +63,24 @@ import org.datagear.dataexchange.support.SqlDataExportService;
 import org.datagear.dataexchange.support.SqlDataImportService;
 import org.datagear.management.dbversion.DbVersionManager;
 import org.datagear.ai.AiClient;
+import org.datagear.ai.chat.ChatAnalysisService;
 import org.datagear.ai.client.OpenAiCompatibleClient;
 import org.datagear.ai.schema.AutoTableSelector;
 import org.datagear.ai.dashboard.ChartPluginProvider;
 import org.datagear.ai.dashboard.DashboardGenerationService;
 import org.datagear.ai.file.TableDraftService;
 import org.datagear.ai.sql.SqlGenerationService;
+import org.datagear.management.service.AiChatMessageService;
+import org.datagear.management.service.AiChatSessionService;
 import org.datagear.management.service.AiGenRecordService;
+import org.datagear.management.service.AiNotificationService;
+import org.datagear.management.service.AiReportTaskHistoryService;
+import org.datagear.management.service.AiReportTaskService;
+import org.datagear.management.service.AiResultEgressService;
 import org.datagear.management.service.AiSemanticService;
 import org.datagear.management.service.AiProviderService;
+import org.datagear.management.service.AiTokenUsageService;
+import org.datagear.management.service.AiUserQuotaService;
 import org.datagear.management.service.AnalysisProjectAuthorizationListener;
 import org.datagear.management.service.AnalysisProjectService;
 import org.datagear.management.service.AuthorizationListener;
@@ -86,7 +97,15 @@ import org.datagear.management.service.HtmlTplDashboardWidgetEntityService;
 import org.datagear.management.service.RoleService;
 import org.datagear.management.service.SqlHistoryService;
 import org.datagear.management.service.UserService;
+import org.datagear.management.service.impl.AiChatMessageServiceImpl;
+import org.datagear.management.service.impl.AiChatSessionServiceImpl;
 import org.datagear.management.service.impl.AiGenRecordServiceImpl;
+import org.datagear.management.service.impl.AiNotificationServiceImpl;
+import org.datagear.management.service.impl.AiReportTaskHistoryServiceImpl;
+import org.datagear.management.service.impl.AiReportTaskServiceImpl;
+import org.datagear.management.service.impl.AiResultEgressServiceImpl;
+import org.datagear.management.service.impl.AiTokenUsageServiceImpl;
+import org.datagear.management.service.impl.AiUserQuotaServiceImpl;
 import org.datagear.management.service.impl.AiSemanticServiceImpl;
 import org.datagear.management.service.impl.AiProviderServiceImpl;
 import org.datagear.management.service.impl.AbstractMybatisDataPermissionEntityService;
@@ -158,9 +177,18 @@ import org.datagear.web.util.DelegatingTextEncryptor.EncryptType;
 import org.datagear.web.util.DetectNewVersionScriptResolver;
 import org.datagear.web.util.DirectoryFactory;
 import org.datagear.web.util.DirectoryHtmlChartPluginManagerInitializer;
+import org.datagear.web.ai.AiChatReportSaveService;
+import org.datagear.web.ai.AiChatSettings;
+import org.datagear.web.ai.AiCleanupScheduler;
+import org.datagear.web.ai.AiCleanupService;
+import org.datagear.web.ai.AiReportExecutionService;
+import org.datagear.web.ai.AiReportTaskScheduler;
+import org.datagear.web.ai.AiUsageService;
+import org.datagear.web.ai.InAppReportDeliveryChannel;
 import org.datagear.web.ai.AiDashboardSaveService;
 import org.datagear.web.ai.AiEvalRunner;
 import org.datagear.web.ai.DtbsChartPluginProvider;
+import org.datagear.web.ai.DtbsSourceAiSqlExecutor;
 import org.datagear.web.ai.DtbsSourceSchemaProvider;
 import org.datagear.web.ai.DtbsSourceSemanticProvider;
 import org.datagear.web.ai.DtbsSourceSqlPrecompileChecker;
@@ -176,6 +204,8 @@ import org.datagear.web.util.accesslatch.IpLoginLatch;
 import org.datagear.web.util.accesslatch.SimpleAccessLatch;
 import org.datagear.web.util.accesslatch.UsernameLoginLatch;
 import org.mybatis.spring.SqlSessionFactoryBean;
+import org.mybatis.spring.SqlSessionTemplate;
+import org.quartz.Scheduler;
 import org.springframework.beans.factory.BeanInitializationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
@@ -775,6 +805,171 @@ public class CoreConfigSupport implements ApplicationListener<ContextRefreshedEv
 	}
 
 	@Bean
+	public AiChatSessionService aiChatSessionService()
+	{
+		return new AiChatSessionServiceImpl(this.sqlSessionFactory(), this.mbSqlDialect());
+	}
+
+	@Bean
+	public AiChatMessageService aiChatMessageService()
+	{
+		return new AiChatMessageServiceImpl(this.sqlSessionFactory(), this.mbSqlDialect());
+	}
+
+	@Bean
+	public AiResultEgressService aiResultEgressService()
+	{
+		return new AiResultEgressServiceImpl(this.sqlSessionFactory(), this.mbSqlDialect());
+	}
+
+	@Bean
+	public AiTokenUsageService aiTokenUsageService()
+	{
+		return new AiTokenUsageServiceImpl(this.sqlSessionFactory(), this.mbSqlDialect());
+	}
+
+	@Bean
+	public AiUserQuotaService aiUserQuotaService()
+	{
+		return new AiUserQuotaServiceImpl(this.sqlSessionFactory(), this.mbSqlDialect());
+	}
+
+	@Bean
+	public AiNotificationService aiNotificationService()
+	{
+		return new AiNotificationServiceImpl(this.sqlSessionFactory(), this.mbSqlDialect());
+	}
+
+	@Bean
+	public AiReportTaskService aiReportTaskService()
+	{
+		return new AiReportTaskServiceImpl(this.sqlSessionFactory(), this.mbSqlDialect());
+	}
+
+	@Bean
+	public AiReportTaskHistoryService aiReportTaskHistoryService()
+	{
+		return new AiReportTaskHistoryServiceImpl(this.sqlSessionFactory(), this.mbSqlDialect());
+	}
+
+	@Bean
+	public InAppReportDeliveryChannel aiInAppReportDeliveryChannel()
+	{
+		return new InAppReportDeliveryChannel(this.aiNotificationService());
+	}
+
+	@Bean
+	public AiReportExecutionService aiReportExecutionService()
+	{
+		AiReportExecutionService bean = new AiReportExecutionService();
+		bean.setReportTaskService(this.aiReportTaskService());
+		bean.setHistoryService(this.aiReportTaskHistoryService());
+		bean.setDashboardWidgetEntityService(this.htmlTplDashboardWidgetEntityService());
+		bean.setUserService(this.userService());
+		bean.setDeliveryChannels(java.util.Arrays.asList(this.aiInAppReportDeliveryChannel()));
+
+		return bean;
+	}
+
+	@Bean
+	public AiReportTaskScheduler aiReportTaskScheduler(Scheduler scheduler)
+	{
+		return new AiReportTaskScheduler(scheduler, this.aiReportTaskService(), this.aiReportExecutionService());
+	}
+
+	@Bean
+	public AiUsageService aiUsageService()
+	{
+		return new AiUsageService(new SqlSessionTemplate(this.sqlSessionFactory()));
+	}
+
+	@Bean
+	public AiCleanupService aiCleanupService()
+	{
+		AiCleanupService bean = new AiCleanupService(new SqlSessionTemplate(this.sqlSessionFactory()));
+
+		bean.setSessionDays(environmentInt("ai.cleanup.sessionDays", bean.getSessionDays()));
+		bean.setGenRecordDays(environmentInt("ai.cleanup.genRecordDays", bean.getGenRecordDays()));
+		bean.setTaskHistoryDays(environmentInt("ai.cleanup.taskHistoryDays", bean.getTaskHistoryDays()));
+
+		return bean;
+	}
+
+	@Bean
+	public AiCleanupScheduler aiCleanupScheduler(Scheduler scheduler)
+	{
+		return new AiCleanupScheduler(scheduler, this.aiCleanupService());
+	}
+
+	@Bean
+	public AiChatReportSaveService aiChatReportSaveService()
+	{
+		AiChatReportSaveService bean = new AiChatReportSaveService();
+		bean.setDashboardWidgetEntityService(this.htmlTplDashboardWidgetEntityService());
+		bean.setResManager(this.tplDashboardWidgetResManager());
+		bean.setDtbsSourceService(this.dtbsSourceService());
+
+		return bean;
+	}
+
+	@Bean
+	public ChatAnalysisService aiChatAnalysisService()
+	{
+		ChatAnalysisService bean = new ChatAnalysisService(this.aiClient(), this.aiSchemaProvider(),
+				this.aiSqlExecutor());
+		bean.setStatisticsProvider(this.aiSchemaProvider());
+		bean.setSemanticProvider(this.aiSemanticProvider());
+		bean.setTableSelector(this.aiAutoTableSelector());
+
+		return bean;
+	}
+
+	@Bean(destroyMethod = "shutdown")
+	public ExecutorService aiChatExecutor()
+	{
+		return Executors.newFixedThreadPool(4);
+	}
+
+	@Bean
+	public AiChatSettings aiChatSettings()
+	{
+		AiChatSettings bean = new AiChatSettings();
+
+		bean.setMaxRows(environmentInt("ai.chat.maxRows", bean.getMaxRows()));
+		bean.setExecTimeoutSeconds(environmentInt("ai.chat.execTimeoutSeconds", bean.getExecTimeoutSeconds()));
+		bean.setMaxTurns(environmentInt("ai.chat.maxTurns", bean.getMaxTurns()));
+		bean.setMaxConcurrent(environmentInt("ai.chat.maxConcurrent", bean.getMaxConcurrent()));
+		bean.setSampleRows(environmentInt("ai.chat.sampleRows", bean.getSampleRows()));
+		bean.setMaxValueLength(environmentInt("ai.chat.maxValueLength", bean.getMaxValueLength()));
+
+		return bean;
+	}
+
+	@Bean
+	public DtbsSourceAiSqlExecutor aiSqlExecutor()
+	{
+		return new DtbsSourceAiSqlExecutor(this.dtbsSourceService(), this.connectionSource(),
+				this.dtbsSourceSqlPermissionValidator(), this.getApplicationProperties().getDatasourceUrl());
+	}
+
+	protected int environmentInt(String name, int defaultValue)
+	{
+		String value = this.environment.getProperty(name);
+
+		if (value == null || value.length() == 0)
+			return defaultValue;
+
+		try
+		{
+			return Integer.parseInt(value.trim());
+		}
+		catch (NumberFormatException e)
+		{
+			return defaultValue;
+		}
+	}
+
+	@Bean
 	public AiClient aiClient()
 	{
 		OpenAiCompatibleClient bean = new OpenAiCompatibleClient();
@@ -819,8 +1014,9 @@ public class CoreConfigSupport implements ApplicationListener<ContextRefreshedEv
 	@Bean
 	public AiEvalRunner aiEvalRunner(org.springframework.core.env.Environment environment)
 	{
-		AiEvalRunner bean = new AiEvalRunner(this.aiSqlGenerationService(), this.aiProviderService(),
-				this.dtbsSourceService(), this.connectionSource(), environment.getProperty("ai.eval", ""));
+		AiEvalRunner bean = new AiEvalRunner(this.aiSqlGenerationService(), this.aiChatAnalysisService(),
+				this.aiProviderService(), this.dtbsSourceService(), this.connectionSource(),
+				environment.getProperty("ai.eval", ""));
 
 		String intervalMs = environment.getProperty("ai.eval.intervalMs");
 

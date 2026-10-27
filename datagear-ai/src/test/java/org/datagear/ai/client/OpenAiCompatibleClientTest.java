@@ -30,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 
 import org.datagear.ai.AiRequest;
 import org.datagear.ai.AiRequestException;
+import org.datagear.ai.AiResponse;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -147,6 +148,57 @@ public class OpenAiCompatibleClientTest
 			assertTrue(e.getMessage().contains("500"));
 			assertTrue(e.getMessage().contains("boom"));
 		}
+	}
+
+	@Test
+	public void testCompleteWithUsage() throws Exception
+	{
+		this.responseBody = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}],"
+				+ "\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":7}}";
+
+		OpenAiCompatibleClient client = new OpenAiCompatibleClient();
+		AiResponse response = client
+				.completeWithUsage(new AiRequest("http://127.0.0.1:" + this.port + "/v1", null, "m", null, "hi"));
+
+		assertEquals("ok", response.getContent());
+		assertEquals(11, response.getPromptTokens());
+		assertEquals(7, response.getCompletionTokens());
+		assertEquals(18, response.getTotalTokens());
+	}
+
+	@Test
+	public void testStreamComplete() throws Exception
+	{
+		this.responseBody = "data: {\"choices\":[{\"delta\":{\"content\":\"你\"}}]}\n\n"
+				+ "data: {\"choices\":[{\"delta\":{\"content\":\"好\"}}]}\n\n"
+				+ "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}\n\n"
+				+ "data: [DONE]\n\n";
+
+		final StringBuilder streamed = new StringBuilder();
+		OpenAiCompatibleClient client = new OpenAiCompatibleClient();
+		AiResponse response = client.streamComplete(
+				new AiRequest("http://127.0.0.1:" + this.port + "/v1", null, "m", null, "hi"),
+				delta -> streamed.append(delta));
+
+		assertEquals("你好", response.getContent());
+		assertEquals("你好", streamed.toString());
+		assertEquals(3, response.getPromptTokens());
+		assertEquals(2, response.getCompletionTokens());
+		assertTrue(this.requestBody.contains("\"stream\":true"));
+		assertTrue(this.requestBody.contains("\"include_usage\":true"));
+	}
+
+	@Test
+	public void testStreamFallbackForNonSseResponse() throws Exception
+	{
+		final StringBuilder streamed = new StringBuilder();
+		OpenAiCompatibleClient client = new OpenAiCompatibleClient();
+		AiResponse response = client.streamComplete(
+				new AiRequest("http://127.0.0.1:" + this.port + "/v1", null, "m", null, "hi"),
+				delta -> streamed.append(delta));
+
+		assertEquals("SELECT 1", response.getContent());
+		assertEquals("SELECT 1", streamed.toString());
 	}
 
 	@Test

@@ -60,6 +60,59 @@ public class TemplateAssetScanTest
 
 	private static final Pattern WRONG_SCRIPT_BINDING_PATTERN = Pattern.compile("^\\(po\\);\\s*$", Pattern.MULTILINE);
 
+	private static final Pattern MESSAGE_CODE_PATTERN = Pattern.compile(
+			"@spring\\.message\\s+code='([^']+)'");
+
+	/**
+	 * AI 页面引用的 i18n 消息码必须在资源文件中存在。
+	 * <p>
+	 * 缺失时 FreeMarker 会抛异常并中断整页渲染，浏览器表现为页面空白或只渲染出一半。
+	 * </p>
+	 *
+	 * @throws IOException
+	 */
+	@Test
+	public void aiTemplateMessageCodesMustExist() throws IOException
+	{
+		File aiDir = new File(TEMPLATES_DIR, "ai");
+		File messageFile = new File(TEMPLATES_DIR.getParentFile(), "i18n/message.properties");
+
+		if (!messageFile.exists())
+			fail("未找到消息资源文件：" + messageFile.getAbsolutePath());
+
+		java.util.Properties properties = new java.util.Properties();
+
+		try (java.io.Reader reader = new java.io.InputStreamReader(Files.newInputStream(messageFile.toPath()),
+				StandardCharsets.UTF_8))
+		{
+			properties.load(reader);
+		}
+
+		StringBuilder violations = new StringBuilder();
+		File[] files = aiDir.listFiles((dir, name) -> name.endsWith(".ftl"));
+
+		if (files == null)
+			fail("未找到 AI 模板目录：" + aiDir.getAbsolutePath());
+
+		Set<String> checked = new LinkedHashSet<String>();
+
+		for (File file : files)
+		{
+			Matcher matcher = MESSAGE_CODE_PATTERN.matcher(read(file));
+
+			while (matcher.find())
+			{
+				String code = matcher.group(1);
+
+				if (checked.add(code) && !properties.containsKey(code))
+					violations.append("\n  ").append(code).append("  <- ").append(file.getName());
+			}
+		}
+
+		if (violations.length() > 0)
+			fail("AI 模板引用了不存在的 i18n 消息码：" + violations);
+	}
+
 	@Test
 	public void pComponentsMustExistInPackedPrimeVue() throws IOException
 	{

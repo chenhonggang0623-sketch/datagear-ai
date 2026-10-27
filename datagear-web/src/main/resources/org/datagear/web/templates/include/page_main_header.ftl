@@ -145,6 +145,21 @@ DetectResult detectNewVersionResult
 				command: function(e){ po.openSysMenuDialog(e, false); }
 			},
 			{
+				label: "<@spring.message code='module.aiChat' />",
+				url: po.concatContextPath("/ai/chat"),
+				command: function(e){ po.openSysMenuDialog(e); }
+			},
+			{
+				label: "<@spring.message code='module.aiReportTask' />",
+				url: po.concatContextPath("/ai/reportTask/manage"),
+				command: function(e){ po.openSysMenuDialog(e); }
+			},
+			{
+				label: "<@spring.message code='module.aiNotification' />",
+				url: po.concatContextPath("/ai/notification/manage"),
+				command: function(e){ po.openSysMenuDialog(e); }
+			},
+			{
 				label: "<@spring.message code='module.aiRecord' />",
 				url: po.concatContextPath("/ai/gen/record/manage"),
 				command: function(e){ po.openSysMenuDialog(e); }
@@ -226,6 +241,11 @@ DetectResult detectNewVersionResult
 					{
 						label: "<@spring.message code='module.aiProvider' />",
 						url: po.concatContextPath("/ai/provider/manage"),
+						command: function(e){ po.openSysMenuDialog(e); }
+					},
+					{
+						label: "<@spring.message code='module.aiUsage' />",
+						url: po.concatContextPath("/ai/usage/manage"),
 						command: function(e){ po.openSysMenuDialog(e); }
 					}
 				]

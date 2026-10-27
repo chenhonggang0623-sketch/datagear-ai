@@ -471,10 +471,11 @@ public class SecurityConfigSupport
 
 	protected ModuleAccess aiModuleAccess()
 	{
-		UrlsAccess admin = new UrlsAccess(adminAuthorizationManager(), "/ai/provider/**");
+		UrlsAccess admin = new UrlsAccess(adminAuthorizationManager(), "/ai/provider/**", "/ai/egress/**",
+				"/ai/quota/**", "/ai/usage/**");
 		UrlsAccess edit = new UrlsAccess(dataManagerAuthorizationManager(), //
 				"/ai/dashboard/save", "/ai/semantic/saveAdd", "/ai/semantic/saveEdit", "/ai/semantic/delete",
-				"/ai/file/**");
+				"/ai/chat/saveDataSet", "/ai/chat/saveReport", "/ai/reportTask/**", "/ai/file/**");
 		UrlsAccess read = new UrlsAccess(dataAnalystAuthorizationManager(), "/ai/**");
 
 		return new ModuleAccess(admin, edit, read);

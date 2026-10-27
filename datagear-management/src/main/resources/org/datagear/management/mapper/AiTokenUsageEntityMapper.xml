@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="org.datagear.management.domain.AiTokenUsageEntity">
+
+	<insert id="insert">
+		INSERT INTO DATAGEAR_AI_TOKEN_USAGE
+			(
+			AITU_ID, AITU_USER_ID, AITU_USAGE_DATE, AITU_TOKENS
+			)
+		VALUES
+			(
+			#{entity.id}, #{entity.userId, jdbcType=VARCHAR}, #{entity.usageDate, jdbcType=VARCHAR},
+			#{entity.tokens}
+			)
+	</insert>
+
+	<update id="update">
+		UPDATE DATAGEAR_AI_TOKEN_USAGE SET
+			AITU_TOKENS = #{entity.tokens}
+		WHERE
+			AITU_ID = #{entity.id}
+	</update>
+
+	<delete id="deleteById">
+		DELETE FROM DATAGEAR_AI_TOKEN_USAGE
+		WHERE
+			AITU_ID = #{id}
+	</delete>
+
+	<select id="getById" resultType="org.datagear.management.domain.AiTokenUsageEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			T.${_iq_}id${_iq_} = #{id}
+	</select>
+
+	<select id="getAll" resultType="org.datagear.management.domain.AiTokenUsageEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		<include refid="common.queryOrder" />
+	</select>
+
+	<select id="query" resultType="org.datagear.management.domain.AiTokenUsageEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+		<include refid="common.queryOrder" />
+	</select>
+
+	<select id="pagingQueryCount" resultType="int">
+		SELECT
+			COUNT(*)
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+	</select>
+
+	<select id="pagingQuery" resultType="org.datagear.management.domain.AiTokenUsageEntity">
+		<include refid="common.pagingQueryHead" />
+			SELECT
+				T.*
+			FROM
+				(<include refid="queryView" />) T
+			WHERE
+				<include refid="queryCondition" />
+			<include refid="common.queryOrder" />
+		<include refid="common.pagingQueryFoot" />
+	</select>
+
+	<sql id="queryView">
+		SELECT
+			A.AITU_ID AS ${_iq_}id${_iq_},
+			A.AITU_USER_ID AS ${_iq_}userId${_iq_},
+			A.AITU_USAGE_DATE AS ${_iq_}usageDate${_iq_},
+			A.AITU_TOKENS AS ${_iq_}tokens${_iq_}
+		FROM
+			DATAGEAR_AI_TOKEN_USAGE A
+	</sql>
+
+	<sql id="queryCondition">
+		1 = 1
+		<if test="userId != null">
+		AND ${_iq_}userId${_iq_} = #{userId, jdbcType=VARCHAR}
+		</if>
+		<if test="usageDate != null">
+		AND ${_iq_}usageDate${_iq_} = #{usageDate, jdbcType=VARCHAR}
+		</if>
+	</sql>
+</mapper>

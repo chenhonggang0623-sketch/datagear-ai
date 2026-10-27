@@ -59,6 +59,12 @@ public class AiProviderEntity extends AbstractStringIdEntity implements CreateTi
 	/** 是否在提示词中发送字段统计信息 */
 	private boolean sampleStats = false;
 
+	/** 是否允许向模型发送查询结果行 */
+	private boolean sendResultRows = false;
+
+	/** 每用户每日token配额，0表示不限制 */
+	private int dailyTokenQuota = 0;
+
 	/** 创建用户ID */
 	private String createUserId;
 
@@ -153,6 +159,26 @@ public class AiProviderEntity extends AbstractStringIdEntity implements CreateTi
 	public void setSampleStats(boolean sampleStats)
 	{
 		this.sampleStats = sampleStats;
+	}
+
+	public boolean isSendResultRows()
+	{
+		return sendResultRows;
+	}
+
+	public void setSendResultRows(boolean sendResultRows)
+	{
+		this.sendResultRows = sendResultRows;
+	}
+
+	public int getDailyTokenQuota()
+	{
+		return dailyTokenQuota;
+	}
+
+	public void setDailyTokenQuota(int dailyTokenQuota)
+	{
+		this.dailyTokenQuota = dailyTokenQuota;
 	}
 
 	public String getCreateUserId()

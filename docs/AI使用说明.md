@@ -122,34 +122,73 @@ vLLM          http://127.0.0.1:8000/v1
 
 ## 9. 评测
 
-评测用于量化生成质量。准备 YAML 用例文件：
+评测用于量化生成质量，可作为发版门槛。
+
+### 9.1 用例文件
+
+`eval/` 下提供按方言划分的用例：
+
+| 文件 | 方言 | 用例数 |
+|---|---|---|
+| `eval/sqlite-cases.yml` | SQLite | 12 |
+| `eval/mysql-cases.yml` | MySQL | 12 |
+| `eval/postgresql-cases.yml` | PostgreSQL | 12 |
+| `eval/demo-cases.yml` | SQLite 示例 | 10 |
+
+用例字段：
 
 ```yaml
+dialect: sqlite
+thresholds:
+  valid: 100
+  executable: 90
+  tablesHit: 85
+  fieldsHit: 80
 cases:
   - name: 按客户统计订单金额
     dtbsSourceId: "数据源ID"
-    requirement: 按客户统计订单总金额
+    requirement: 按客户名称统计订单总金额
+    expectTables: [customers, orders]
+    expectFields: [NAME, AMOUNT]
+
+  - name: 工作台-按客户统计订单金额
+    type: chat
+    dtbsSourceId: "数据源ID"
+    requirement: 按客户名称统计订单总金额，并说明金额最高的客户
     expectTables: [customers, orders]
     expectFields: [NAME, AMOUNT]
 ```
 
-启动时指定用例文件：
+- `dtbsSourceId` 需替换为实际数据源ID
+- `type: chat` 走分析工作台两阶段链路，要求生成SQL且结论文本非空
+- 阈值未配置时使用默认值：只读校验 100%、可执行 90%、期望表命中 85%、期望字段命中 80%
+
+演示库建表脚本位于 `eval/schema/`（`sqlite.sql`、`mysql.sql`、`postgresql.sql`）。
+
+### 9.2 运行
 
 ```bash
-./start.sh --port 50401
-# 或直接运行 jar
-java -jar datagear-webapp/target/.../datagear-6.1.0.jar \
+# 直接运行
+java -jar datagear-webapp/target/datagear-6.1.0-bin/datagear-6.1.0/datagear-6.1.0.jar \
   --DATAGEAR_HOME=$HOME/.datagear-ai \
-  --ai.eval=eval/demo-cases.yml
+  --server.port=0 \
+  --ai.eval=eval/sqlite-cases.yml
+
+# 或使用脚本
+eval/run-eval.sh eval/mysql-cases.yml
 ```
 
-评测完成后在 `eval/report/` 生成 Markdown 报告，包含：
+退出码：0 达到阈值，1 未达阈值或执行失败，2 应用包不存在。适合放入 nightly 任务。
 
-- 只读校验通过率
-- SQL 可执行率
-- 期望表命中率
-- 期望字段命中率
-- 平均耗时与逐条明细
+### 9.3 报告
+
+报告写入 `eval/report/eval-<时间戳>.md`，包含：
+
+- 总览：用例数、只读校验、可执行、表命中、字段命中、工作台结论非空率、平均耗时、阈值判定
+- 阈值表：实际值、阈值、通过/未通过
+- 按方言统计
+- 用例明细：类型、各指标、失败归类（模型失败 / 只读校验 / 执行失败 / 表未命中 / 字段未命中 / 结论为空）
+- 生成的 SQL
 
 ## 10. 已知限制
 
@@ -168,3 +207,22 @@ java -jar datagear-webapp/target/.../datagear-6.1.0.jar \
 - 生成请求记录到 `DATAGEAR_AI_GEN_RECORD`，可审计
 - 生成 SQL 必须通过只读白名单校验：单语句、仅 SELECT/WITH、禁止 DDL/DML、禁止系统表
 - 数据权限沿用平台 ACL，越权数据源请求会被拒绝
+
+## 12. 平台指标与数据清理
+
+管理员菜单 → **AI平台指标**。
+
+- 固定时间范围：近 7 / 30 / 90 天，不提供任意区间与自定义 SQL
+- 指标：生成次数、采纳率、失败率、平均耗时、Token 总量、工作台消息数
+- 排行：模型配置分布、高频数据源、高频表、失败原因、配额消耗
+- 页面下方展示 AI 相关表行数，可手动执行清理
+
+每日凌晨自动清理：
+
+| 数据 | 默认保留 |
+|---|---|
+| 分析会话与消息 | 90 天 | |
+| 生成记录 | 180 天 |
+| 定时任务执行历史 | 30 天 |
+
+保留天数可通过 `ai.cleanup.sessionDays`、`ai.cleanup.genRecordDays`、`ai.cleanup.taskHistoryDays` 调整。

@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="org.datagear.management.domain.AiChatMessageEntity">
+
+	<insert id="insert">
+		INSERT INTO DATAGEAR_AI_CHAT_MESSAGE
+			(
+			AICM_ID, AICM_SESSION_ID, AICM_ROLE,
+			AICM_CONTENT, AICM_SQL, AICM_RESULT_SUMMARY,
+			AICM_PROMPT_TOKENS, AICM_COMPLETION_TOKENS, AICM_COST_MS,
+			AICM_ERROR, AICM_CREATE_TIME
+			)
+		VALUES
+			(
+			#{entity.id}, #{entity.sessionId, jdbcType=VARCHAR}, #{entity.role, jdbcType=VARCHAR},
+			#{entity.content, jdbcType=VARCHAR}, #{entity.sql, jdbcType=VARCHAR}, #{entity.resultSummary, jdbcType=VARCHAR},
+			#{entity.promptTokens, jdbcType=INTEGER}, #{entity.completionTokens, jdbcType=INTEGER}, #{entity.costMs},
+			#{entity.error, jdbcType=VARCHAR}, #{entity.createTime, jdbcType=TIMESTAMP}
+			)
+	</insert>
+
+	<update id="update">
+		UPDATE DATAGEAR_AI_CHAT_MESSAGE SET
+			AICM_SESSION_ID = #{entity.sessionId, jdbcType=VARCHAR},
+			AICM_ROLE = #{entity.role, jdbcType=VARCHAR},
+			AICM_CONTENT = #{entity.content, jdbcType=VARCHAR},
+			AICM_SQL = #{entity.sql, jdbcType=VARCHAR},
+			AICM_RESULT_SUMMARY = #{entity.resultSummary, jdbcType=VARCHAR},
+			AICM_PROMPT_TOKENS = #{entity.promptTokens, jdbcType=INTEGER},
+			AICM_COMPLETION_TOKENS = #{entity.completionTokens, jdbcType=INTEGER},
+			AICM_COST_MS = #{entity.costMs},
+			AICM_ERROR = #{entity.error, jdbcType=VARCHAR}
+		WHERE
+			AICM_ID = #{entity.id}
+	</update>
+
+	<delete id="deleteById">
+		DELETE FROM DATAGEAR_AI_CHAT_MESSAGE
+		WHERE
+			AICM_ID = #{id}
+	</delete>
+
+	<delete id="deleteBySession">
+		DELETE FROM DATAGEAR_AI_CHAT_MESSAGE
+		WHERE
+			AICM_SESSION_ID = #{sessionId, jdbcType=VARCHAR}
+	</delete>
+
+	<select id="getById" resultType="org.datagear.management.domain.AiChatMessageEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			T.${_iq_}id${_iq_} = #{id}
+	</select>
+
+	<select id="getAll" resultType="org.datagear.management.domain.AiChatMessageEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		<include refid="common.queryOrder" />
+	</select>
+
+	<select id="query" resultType="org.datagear.management.domain.AiChatMessageEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+		<choose>
+			<when test="queryOrder != null">
+				ORDER BY ${queryOrder}
+			</when>
+			<otherwise>
+				ORDER BY T.${_iq_}createTime${_iq_} ASC
+			</otherwise>
+		</choose>
+	</select>
+
+	<select id="queryBySession" resultType="org.datagear.management.domain.AiChatMessageEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			T.${_iq_}sessionId${_iq_} = #{sessionId, jdbcType=VARCHAR}
+		ORDER BY
+			T.${_iq_}createTime${_iq_} ASC, T.${_iq_}id${_iq_} ASC
+	</select>
+
+	<select id="pagingQueryCount" resultType="int">
+		SELECT
+			COUNT(*)
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+	</select>
+
+	<select id="pagingQuery" resultType="org.datagear.management.domain.AiChatMessageEntity">
+		<include refid="common.pagingQueryHead" />
+			SELECT
+				T.*
+			FROM
+				(<include refid="queryView" />) T
+			WHERE
+				<include refid="queryCondition" />
+			<choose>
+				<when test="queryOrder != null">
+					ORDER BY ${queryOrder}
+				</when>
+				<otherwise>
+					ORDER BY T.${_iq_}createTime${_iq_} ASC
+				</otherwise>
+			</choose>
+		<include refid="common.pagingQueryFoot" />
+	</select>
+
+	<sql id="queryView">
+		SELECT
+			A.AICM_ID AS ${_iq_}id${_iq_},
+			A.AICM_SESSION_ID AS ${_iq_}sessionId${_iq_},
+			A.AICM_ROLE AS ${_iq_}role${_iq_},
+			A.AICM_CONTENT AS ${_iq_}content${_iq_},
+			A.AICM_SQL AS ${_iq_}sql${_iq_},
+			A.AICM_RESULT_SUMMARY AS ${_iq_}resultSummary${_iq_},
+			A.AICM_PROMPT_TOKENS AS ${_iq_}promptTokens${_iq_},
+			A.AICM_COMPLETION_TOKENS AS ${_iq_}completionTokens${_iq_},
+			A.AICM_COST_MS AS ${_iq_}costMs${_iq_},
+			A.AICM_ERROR AS ${_iq_}error${_iq_},
+			A.AICM_CREATE_TIME AS ${_iq_}createTime${_iq_}
+		FROM
+			DATAGEAR_AI_CHAT_MESSAGE A
+	</sql>
+
+	<sql id="queryCondition">
+		1 = 1
+		<if test="queryKeyword != null">
+		AND
+		(
+			${_iq_}content${_iq_} LIKE #{queryKeyword}
+		)
+		</if>
+		<if test="sessionId != null">
+		AND ${_iq_}sessionId${_iq_} = #{sessionId, jdbcType=VARCHAR}
+		</if>
+		<if test="role != null">
+		AND ${_iq_}role${_iq_} = #{role, jdbcType=VARCHAR}
+		</if>
+	</sql>
+</mapper>

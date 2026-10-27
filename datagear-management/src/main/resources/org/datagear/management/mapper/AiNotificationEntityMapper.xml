@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="org.datagear.management.domain.AiNotificationEntity">
+
+	<insert id="insert">
+		INSERT INTO DATAGEAR_AI_NOTIFICATION
+			(
+			AIN_ID, AIN_USER_ID, AIN_TITLE,
+			AIN_CONTENT, AIN_LINK, AIN_READ,
+			AIN_CREATE_TIME
+			)
+		VALUES
+			(
+			#{entity.id}, #{entity.userId}, #{entity.title, jdbcType=VARCHAR},
+			#{entity.content, jdbcType=VARCHAR}, #{entity.link, jdbcType=VARCHAR},
+			#{entity.read, jdbcType=VARCHAR}, #{entity.createTime, jdbcType=TIMESTAMP}
+			)
+	</insert>
+
+	<update id="update">
+		UPDATE DATAGEAR_AI_NOTIFICATION SET
+			AIN_READ = #{entity.read, jdbcType=VARCHAR}
+		WHERE
+			AIN_ID = #{entity.id}
+	</update>
+
+	<update id="markRead">
+		UPDATE DATAGEAR_AI_NOTIFICATION SET
+			AIN_READ = 'true'
+		WHERE
+			AIN_USER_ID = #{userId, jdbcType=VARCHAR}
+			AND AIN_ID IN
+			<foreach collection="ids" item="item" open="(" separator="," close=")">
+				#{item}
+			</foreach>
+	</update>
+
+	<delete id="deleteById">
+		DELETE FROM DATAGEAR_AI_NOTIFICATION
+		WHERE
+			AIN_ID = #{id}
+	</delete>
+
+	<select id="getById" resultType="org.datagear.management.domain.AiNotificationEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			T.${_iq_}id${_iq_} = #{id}
+	</select>
+
+	<select id="query" resultType="org.datagear.management.domain.AiNotificationEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+		<choose>
+			<when test="queryOrder != null">
+				ORDER BY ${queryOrder}
+			</when>
+			<otherwise>
+				ORDER BY T.${_iq_}createTime${_iq_} DESC
+			</otherwise>
+		</choose>
+	</select>
+
+	<select id="pagingQueryCount" resultType="int">
+		SELECT
+			COUNT(*)
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+	</select>
+
+	<select id="pagingQuery" resultType="org.datagear.management.domain.AiNotificationEntity">
+		<include refid="common.pagingQueryHead" />
+			SELECT
+				T.*
+			FROM
+				(<include refid="queryView" />) T
+			WHERE
+				<include refid="queryCondition" />
+			<choose>
+				<when test="queryOrder != null">
+					ORDER BY ${queryOrder}
+				</when>
+				<otherwise>
+					ORDER BY T.${_iq_}createTime${_iq_} DESC
+				</otherwise>
+			</choose>
+		<include refid="common.pagingQueryFoot" />
+	</select>
+
+	<select id="countUnread" resultType="long">
+		SELECT
+			COUNT(*)
+		FROM
+			DATAGEAR_AI_NOTIFICATION
+		WHERE
+			AIN_USER_ID = #{userId, jdbcType=VARCHAR}
+			AND AIN_READ = 'false'
+	</select>
+
+	<sql id="queryView">
+		SELECT
+			A.AIN_ID AS ${_iq_}id${_iq_},
+			A.AIN_USER_ID AS ${_iq_}userId${_iq_},
+			A.AIN_TITLE AS ${_iq_}title${_iq_},
+			A.AIN_CONTENT AS ${_iq_}content${_iq_},
+			A.AIN_LINK AS ${_iq_}link${_iq_},
+			A.AIN_READ AS ${_iq_}read${_iq_},
+			A.AIN_CREATE_TIME AS ${_iq_}createTime${_iq_}
+		FROM
+			DATAGEAR_AI_NOTIFICATION A
+	</sql>
+
+	<sql id="queryCondition">
+		1 = 1
+		<if test="userId != null">
+		AND ${_iq_}userId${_iq_} = #{userId, jdbcType=VARCHAR}
+		</if>
+		<if test="read != null">
+		AND ${_iq_}read${_iq_} = #{read, jdbcType=VARCHAR}
+		</if>
+		<if test="queryKeyword != null">
+		AND
+		(
+			${_iq_}title${_iq_} LIKE #{queryKeyword}
+			OR ${_iq_}content${_iq_} LIKE #{queryKeyword}
+		)
+		</if>
+	</sql>
+</mapper>

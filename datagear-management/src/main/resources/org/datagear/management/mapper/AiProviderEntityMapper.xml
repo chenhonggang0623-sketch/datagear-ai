@@ -9,6 +9,7 @@
 			AIP_ID, AIP_NAME, AIP_BASE_URL,
 			AIP_MODEL, AIP_API_KEY, AIP_TIMEOUT,
 			AIP_MAX_TOKENS, AIP_ENABLED, AIP_SAMPLE_STATS,
+			AIP_SEND_RESULT_ROWS, AIP_DAILY_TOKEN_QUOTA,
 			AIP_CREATE_USER_ID, AIP_CREATE_TIME
 			)
 		VALUES
@@ -16,6 +17,7 @@
 			#{entity.id}, #{entity.name}, #{entity.baseUrl},
 			#{entity.model}, #{entity.apiKey, jdbcType=VARCHAR}, #{entity.timeout},
 			#{entity.maxTokens}, #{entity.enabled, jdbcType=VARCHAR}, #{entity.sampleStats, jdbcType=VARCHAR},
+			#{entity.sendResultRows, jdbcType=VARCHAR}, #{entity.dailyTokenQuota, jdbcType=INTEGER},
 			#{entity.createUserId, jdbcType=VARCHAR}, #{entity.createTime}
 			)
 	</insert>
@@ -29,7 +31,9 @@
 			AIP_TIMEOUT = #{entity.timeout},
 			AIP_MAX_TOKENS = #{entity.maxTokens},
 			AIP_ENABLED = #{entity.enabled, jdbcType=VARCHAR},
-			AIP_SAMPLE_STATS = #{entity.sampleStats, jdbcType=VARCHAR}
+			AIP_SAMPLE_STATS = #{entity.sampleStats, jdbcType=VARCHAR},
+			AIP_SEND_RESULT_ROWS = #{entity.sendResultRows, jdbcType=VARCHAR},
+			AIP_DAILY_TOKEN_QUOTA = #{entity.dailyTokenQuota, jdbcType=INTEGER}
 		WHERE
 			AIP_ID = #{entity.id}
 	</update>
@@ -99,6 +103,8 @@
 			A.AIP_MAX_TOKENS AS ${_iq_}maxTokens${_iq_},
 			A.AIP_ENABLED AS ${_iq_}enabled${_iq_},
 			A.AIP_SAMPLE_STATS AS ${_iq_}sampleStats${_iq_},
+			A.AIP_SEND_RESULT_ROWS AS ${_iq_}sendResultRows${_iq_},
+			A.AIP_DAILY_TOKEN_QUOTA AS ${_iq_}dailyTokenQuota${_iq_},
 			A.AIP_CREATE_USER_ID AS ${_iq_}createUserId${_iq_},
 			A.AIP_CREATE_TIME AS ${_iq_}createTime${_iq_}
 		FROM

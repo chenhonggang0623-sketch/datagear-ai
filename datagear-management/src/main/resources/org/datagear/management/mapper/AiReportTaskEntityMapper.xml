@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="org.datagear.management.domain.AiReportTaskEntity">
+
+	<insert id="insert">
+		INSERT INTO DATAGEAR_AI_REPORT_TASK
+			(
+			AIRT_ID, AIRT_NAME, AIRT_CRON,
+			AIRT_DASHBOARD_ID, AIRT_RECIPIENTS, AIRT_ENABLED,
+			AIRT_CREATE_USER_ID, AIRT_CREATE_TIME, AIRT_LAST_RUN_TIME,
+			AIRT_LAST_RESULT
+			)
+		VALUES
+			(
+			#{entity.id}, #{entity.name}, #{entity.cron},
+			#{entity.dashboardId, jdbcType=VARCHAR}, #{entity.recipients, jdbcType=VARCHAR},
+			#{entity.enabled, jdbcType=VARCHAR}, #{entity.createUserId, jdbcType=VARCHAR},
+			#{entity.createTime, jdbcType=TIMESTAMP}, #{entity.lastRunTime, jdbcType=TIMESTAMP},
+			#{entity.lastResult, jdbcType=VARCHAR}
+			)
+	</insert>
+
+	<update id="update">
+		UPDATE DATAGEAR_AI_REPORT_TASK SET
+			AIRT_NAME = #{entity.name},
+			AIRT_CRON = #{entity.cron},
+			AIRT_DASHBOARD_ID = #{entity.dashboardId, jdbcType=VARCHAR},
+			AIRT_RECIPIENTS = #{entity.recipients, jdbcType=VARCHAR},
+			AIRT_ENABLED = #{entity.enabled, jdbcType=VARCHAR},
+			AIRT_LAST_RUN_TIME = #{entity.lastRunTime, jdbcType=TIMESTAMP},
+			AIRT_LAST_RESULT = #{entity.lastResult, jdbcType=VARCHAR}
+		WHERE
+			AIRT_ID = #{entity.id}
+	</update>
+
+	<delete id="deleteById">
+		DELETE FROM DATAGEAR_AI_REPORT_TASK
+		WHERE
+			AIRT_ID = #{id}
+	</delete>
+
+	<select id="getById" resultType="org.datagear.management.domain.AiReportTaskEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			T.${_iq_}id${_iq_} = #{id}
+	</select>
+
+	<select id="getAll" resultType="org.datagear.management.domain.AiReportTaskEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		<include refid="common.queryOrder" />
+	</select>
+
+	<select id="query" resultType="org.datagear.management.domain.AiReportTaskEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+		<choose>
+			<when test="queryOrder != null">
+				ORDER BY ${queryOrder}
+			</when>
+			<otherwise>
+				ORDER BY T.${_iq_}createTime${_iq_} DESC
+			</otherwise>
+		</choose>
+	</select>
+
+	<select id="pagingQueryCount" resultType="int">
+		SELECT
+			COUNT(*)
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+	</select>
+
+	<select id="pagingQuery" resultType="org.datagear.management.domain.AiReportTaskEntity">
+		<include refid="common.pagingQueryHead" />
+			SELECT
+				T.*
+			FROM
+				(<include refid="queryView" />) T
+			WHERE
+				<include refid="queryCondition" />
+			<choose>
+				<when test="queryOrder != null">
+					ORDER BY ${queryOrder}
+				</when>
+				<otherwise>
+					ORDER BY T.${_iq_}createTime${_iq_} DESC
+				</otherwise>
+			</choose>
+		<include refid="common.pagingQueryFoot" />
+	</select>
+
+	<sql id="queryView">
+		SELECT
+			A.AIRT_ID AS ${_iq_}id${_iq_},
+			A.AIRT_NAME AS ${_iq_}name${_iq_},
+			A.AIRT_CRON AS ${_iq_}cron${_iq_},
+			A.AIRT_DASHBOARD_ID AS ${_iq_}dashboardId${_iq_},
+			A.AIRT_RECIPIENTS AS ${_iq_}recipients${_iq_},
+			A.AIRT_ENABLED AS ${_iq_}enabled${_iq_},
+			A.AIRT_CREATE_USER_ID AS ${_iq_}createUserId${_iq_},
+			A.AIRT_CREATE_TIME AS ${_iq_}createTime${_iq_},
+			A.AIRT_LAST_RUN_TIME AS ${_iq_}lastRunTime${_iq_},
+			A.AIRT_LAST_RESULT AS ${_iq_}lastResult${_iq_}
+		FROM
+			DATAGEAR_AI_REPORT_TASK A
+	</sql>
+
+	<sql id="queryCondition">
+		1 = 1
+		<if test="queryKeyword != null">
+		AND
+		(
+			${_iq_}name${_iq_} LIKE #{queryKeyword}
+			OR ${_iq_}dashboardId${_iq_} LIKE #{queryKeyword}
+		)
+		</if>
+		<if test="enabled != null">
+		AND ${_iq_}enabled${_iq_} = #{enabled, jdbcType=VARCHAR}
+		</if>
+		<if test="dashboardId != null">
+		AND ${_iq_}dashboardId${_iq_} = #{dashboardId, jdbcType=VARCHAR}
+		</if>
+	</sql>
+</mapper>

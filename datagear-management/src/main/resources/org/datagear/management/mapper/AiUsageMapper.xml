@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="org.datagear.web.ai.AiUsageMapper">
+
+	<select id="genRecords" resultType="map">
+		SELECT
+			A.AIGR_ID AS ${_iq_}id${_iq_},
+			A.AIGR_TYPE AS ${_iq_}type${_iq_},
+			A.AIGR_PROVIDER_ID AS ${_iq_}providerId${_iq_},
+			A.AIGR_SCHEMA_ID AS ${_iq_}schemaId${_iq_},
+			A.AIGR_ADOPTED AS ${_iq_}adopted${_iq_},
+			A.AIGR_ERROR AS ${_iq_}error${_iq_},
+			A.AIGR_COST_MS AS ${_iq_}costMs${_iq_},
+			A.AIGR_TABLE_CONTEXT AS ${_iq_}tableContext${_iq_},
+			A.AIGR_CREATE_TIME AS ${_iq_}createTime${_iq_}
+		FROM
+			DATAGEAR_AI_GEN_RECORD A
+		WHERE
+			A.AIGR_CREATE_TIME &gt;= #{startTime}
+	</select>
+
+	<select id="tokenUsage" resultType="map">
+		SELECT
+			A.AITU_USER_ID AS ${_iq_}userId${_iq_},
+			A.AITU_USAGE_DATE AS ${_iq_}usageDate${_iq_},
+			A.AITU_TOKENS AS ${_iq_}tokens${_iq_}
+		FROM
+			DATAGEAR_AI_TOKEN_USAGE A
+		WHERE
+			A.AITU_USAGE_DATE &gt;= #{startDate}
+	</select>
+
+	<select id="chatMessages" resultType="map">
+		SELECT
+			A.AICM_ID AS ${_iq_}id${_iq_},
+			A.AICM_ROLE AS ${_iq_}role${_iq_},
+			A.AICM_PROMPT_TOKENS AS ${_iq_}promptTokens${_iq_},
+			A.AICM_COMPLETION_TOKENS AS ${_iq_}completionTokens${_iq_},
+			A.AICM_COST_MS AS ${_iq_}costMs${_iq_},
+			A.AICM_ERROR AS ${_iq_}error${_iq_},
+			A.AICM_CREATE_TIME AS ${_iq_}createTime${_iq_}
+		FROM
+			DATAGEAR_AI_CHAT_MESSAGE A
+		WHERE
+			A.AICM_CREATE_TIME &gt;= #{startTime}
+	</select>
+
+	<select id="countTable" resultType="long">
+		SELECT COUNT(*) FROM ${tableName}
+	</select>
+
+	<delete id="deleteChatMessagesBefore">
+		DELETE FROM DATAGEAR_AI_CHAT_MESSAGE
+		WHERE AICM_CREATE_TIME &lt; #{before}
+	</delete>
+
+	<delete id="deleteChatSessionsBefore">
+		DELETE FROM DATAGEAR_AI_CHAT_SESSION
+		WHERE AICS_CREATE_TIME &lt; #{before}
+	</delete>
+
+	<delete id="deleteGenRecordsBefore">
+		DELETE FROM DATAGEAR_AI_GEN_RECORD
+		WHERE AIGR_CREATE_TIME &lt; #{before}
+	</delete>
+
+	<delete id="deleteTaskHistoryBefore">
+		DELETE FROM DATAGEAR_AI_REPORT_TASK_HISTORY
+		WHERE AIRTH_START_TIME &lt; #{before}
+	</delete>
+</mapper>

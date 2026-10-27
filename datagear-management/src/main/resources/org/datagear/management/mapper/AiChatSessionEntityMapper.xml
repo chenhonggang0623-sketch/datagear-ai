@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="org.datagear.management.domain.AiChatSessionEntity">
+
+	<insert id="insert">
+		INSERT INTO DATAGEAR_AI_CHAT_SESSION
+			(
+			AICS_ID, AICS_USER_ID, AICS_SCHEMA_ID,
+			AICS_TITLE, AICS_CREATE_TIME, AICS_UPDATE_TIME
+			)
+		VALUES
+			(
+			#{entity.id}, #{entity.userId, jdbcType=VARCHAR}, #{entity.schemaId, jdbcType=VARCHAR},
+			#{entity.title, jdbcType=VARCHAR}, #{entity.createTime, jdbcType=TIMESTAMP}, #{entity.updateTime, jdbcType=TIMESTAMP}
+			)
+	</insert>
+
+	<update id="update">
+		UPDATE DATAGEAR_AI_CHAT_SESSION SET
+			AICS_USER_ID = #{entity.userId, jdbcType=VARCHAR},
+			AICS_SCHEMA_ID = #{entity.schemaId, jdbcType=VARCHAR},
+			AICS_TITLE = #{entity.title, jdbcType=VARCHAR},
+			AICS_UPDATE_TIME = #{entity.updateTime, jdbcType=TIMESTAMP}
+		WHERE
+			AICS_ID = #{entity.id}
+	</update>
+
+	<delete id="deleteById">
+		DELETE FROM DATAGEAR_AI_CHAT_SESSION
+		WHERE
+			AICS_ID = #{id}
+	</delete>
+
+	<select id="getById" resultType="org.datagear.management.domain.AiChatSessionEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			T.${_iq_}id${_iq_} = #{id}
+	</select>
+
+	<select id="getAll" resultType="org.datagear.management.domain.AiChatSessionEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		<include refid="common.queryOrder" />
+	</select>
+
+	<select id="query" resultType="org.datagear.management.domain.AiChatSessionEntity">
+		SELECT
+			T.*
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+		<choose>
+			<when test="queryOrder != null">
+				ORDER BY ${queryOrder}
+			</when>
+			<otherwise>
+				ORDER BY T.${_iq_}updateTime${_iq_} DESC
+			</otherwise>
+		</choose>
+	</select>
+
+	<select id="pagingQueryCount" resultType="int">
+		SELECT
+			COUNT(*)
+		FROM
+			(<include refid="queryView" />) T
+		WHERE
+			<include refid="queryCondition" />
+	</select>
+
+	<select id="pagingQuery" resultType="org.datagear.management.domain.AiChatSessionEntity">
+		<include refid="common.pagingQueryHead" />
+			SELECT
+				T.*
+			FROM
+				(<include refid="queryView" />) T
+			WHERE
+				<include refid="queryCondition" />
+			<choose>
+				<when test="queryOrder != null">
+					ORDER BY ${queryOrder}
+				</when>
+				<otherwise>
+					ORDER BY T.${_iq_}updateTime${_iq_} DESC
+				</otherwise>
+			</choose>
+		<include refid="common.pagingQueryFoot" />
+	</select>
+
+	<sql id="queryView">
+		SELECT
+			A.AICS_ID AS ${_iq_}id${_iq_},
+			A.AICS_USER_ID AS ${_iq_}userId${_iq_},
+			A.AICS_SCHEMA_ID AS ${_iq_}schemaId${_iq_},
+			A.AICS_TITLE AS ${_iq_}title${_iq_},
+			A.AICS_CREATE_TIME AS ${_iq_}createTime${_iq_},
+			A.AICS_UPDATE_TIME AS ${_iq_}updateTime${_iq_}
+		FROM
+			DATAGEAR_AI_CHAT_SESSION A
+	</sql>
+
+	<sql id="queryCondition">
+		1 = 1
+		<if test="queryKeyword != null">
+		AND
+		(
+			${_iq_}title${_iq_} LIKE #{queryKeyword}
+		)
+		</if>
+		<if test="userId != null">
+		AND ${_iq_}userId${_iq_} = #{userId, jdbcType=VARCHAR}
+		</if>
+		<if test="schemaId != null">
+		AND ${_iq_}schemaId${_iq_} = #{schemaId, jdbcType=VARCHAR}
+		</if>
+	</sql>
+</mapper>
