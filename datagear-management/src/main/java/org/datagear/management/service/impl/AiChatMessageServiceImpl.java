@@ -32,7 +32,7 @@ import org.mybatis.spring.SqlSessionTemplate;
  * @author datagear@163.com
  *
  */
-public class AiChatMessageServiceImpl extends AbstractMybatisEntityService<String, AiChatMessageEntity>
+public class AiChatMessageServiceImpl extends AbstractAiEntityService<AiChatMessageEntity>
 		implements AiChatMessageService
 {
 	protected static final String SQL_NAMESPACE = AiChatMessageEntity.class.getName();

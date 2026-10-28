@@ -32,7 +32,7 @@ import org.springframework.dao.DuplicateKeyException;
  * @author datagear@163.com
  *
  */
-public class AiTokenUsageServiceImpl extends AbstractMybatisEntityService<String, AiTokenUsageEntity>
+public class AiTokenUsageServiceImpl extends AbstractAiEntityService<AiTokenUsageEntity>
 		implements AiTokenUsageService
 {
 	protected static final String SQL_NAMESPACE = AiTokenUsageEntity.class.getName();

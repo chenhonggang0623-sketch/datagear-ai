@@ -33,7 +33,7 @@ import org.mybatis.spring.SqlSessionTemplate;
  * @author datagear@163.com
  *
  */
-public class AiSemanticServiceImpl extends AbstractMybatisEntityService<String, AiSemanticEntity>
+public class AiSemanticServiceImpl extends AbstractAiEntityService<AiSemanticEntity>
 		implements AiSemanticService
 {
 	protected static final String SQL_NAMESPACE = AiSemanticEntity.class.getName();

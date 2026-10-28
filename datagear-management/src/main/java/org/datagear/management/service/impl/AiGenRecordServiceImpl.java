@@ -33,7 +33,7 @@ import org.mybatis.spring.SqlSessionTemplate;
  * @author datagear@163.com
  *
  */
-public class AiGenRecordServiceImpl extends AbstractMybatisEntityService<String, AiGenRecordEntity>
+public class AiGenRecordServiceImpl extends AbstractAiEntityService<AiGenRecordEntity>
 		implements AiGenRecordService
 {
 	protected static final String SQL_NAMESPACE = AiGenRecordEntity.class.getName();

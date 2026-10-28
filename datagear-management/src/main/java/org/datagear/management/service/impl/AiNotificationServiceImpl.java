@@ -33,7 +33,7 @@ import org.mybatis.spring.SqlSessionTemplate;
  * @author datagear@163.com
  *
  */
-public class AiNotificationServiceImpl extends AbstractMybatisEntityService<String, AiNotificationEntity>
+public class AiNotificationServiceImpl extends AbstractAiEntityService<AiNotificationEntity>
 		implements AiNotificationService
 {
 	protected static final String SQL_NAMESPACE = AiNotificationEntity.class.getName();
@@ -56,10 +56,7 @@ public class AiNotificationServiceImpl extends AbstractMybatisEntityService<Stri
 	@Override
 	public PagingData<AiNotificationEntity> pagingQueryByUser(String userId, PagingQuery pagingQuery)
 	{
-		Map<String, Object> params = buildParamMap();
-		params.put("userId", userId);
-
-		return pagingQuery(pagingQuery, params, false);
+		return pagingQueryByUser("userId", userId, pagingQuery);
 	}
 
 	@Override

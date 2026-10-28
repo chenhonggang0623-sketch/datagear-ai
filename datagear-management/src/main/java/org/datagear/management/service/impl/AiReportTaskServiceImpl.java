@@ -35,7 +35,7 @@ import org.mybatis.spring.SqlSessionTemplate;
  * @author datagear@163.com
  *
  */
-public class AiReportTaskServiceImpl extends AbstractMybatisEntityService<String, AiReportTaskEntity>
+public class AiReportTaskServiceImpl extends AbstractAiEntityService<AiReportTaskEntity>
 		implements AiReportTaskService
 {
 	protected static final String SQL_NAMESPACE = AiReportTaskEntity.class.getName();
@@ -67,12 +67,27 @@ public class AiReportTaskServiceImpl extends AbstractMybatisEntityService<String
 	@Override
 	public PagingData<AiReportTaskEntity> pagingQueryByUser(String createUserId, PagingQuery pagingQuery)
 	{
+		return pagingQueryByUser("createUserId", createUserId, pagingQuery);
+	}
+
+	@Override
+	public boolean tryClaim(String id, Date now, Date expireBefore)
+	{
 		Map<String, Object> params = buildParamMap();
+		params.put("id", id);
+		params.put("now", now);
+		params.put("expireBefore", expireBefore);
 
-		if (createUserId != null)
-			params.put("createUserId", createUserId);
+		return updateMybatis("claim", params) > 0;
+	}
 
-		return pagingQuery(pagingQuery, params, false);
+	@Override
+	public boolean releaseClaim(String id)
+	{
+		Map<String, Object> params = buildParamMap();
+		params.put("id", id);
+
+		return updateMybatis("releaseClaim", params) > 0;
 	}
 
 	@Override

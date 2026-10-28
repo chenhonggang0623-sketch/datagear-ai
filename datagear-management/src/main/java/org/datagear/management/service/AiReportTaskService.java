@@ -49,6 +49,26 @@ public interface AiReportTaskService extends EntityService<String, AiReportTaskE
 	PagingData<AiReportTaskEntity> pagingQueryByUser(String createUserId, PagingQuery pagingQuery);
 
 	/**
+	 * 抢占任务执行权，用于多实例部署时避免重复执行。
+	 *
+	 * @param id
+	 * @param now
+	 *            当前时间
+	 * @param expireBefore
+	 *            早于此时间的占用视为失效
+	 * @return 抢占成功返回{@code true}
+	 */
+	boolean tryClaim(String id, Date now, Date expireBefore);
+
+	/**
+	 * 释放任务执行权。
+	 *
+	 * @param id
+	 * @return
+	 */
+	boolean releaseClaim(String id);
+
+	/**
 	 * 修改启用状态。
 	 *
 	 * @param id

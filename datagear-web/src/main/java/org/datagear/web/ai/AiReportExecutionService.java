@@ -68,9 +68,22 @@ public class AiReportExecutionService
 
 	private PlatformTransactionManager transactionManager;
 
+	/** 任务占用有效期（毫秒），超时视为实例异常退出，允许其他实例重新领取 */
+	private long claimExpireMillis = 30 * 60 * 1000L;
+
 	public AiReportExecutionService()
 	{
 		super();
+	}
+
+	public long getClaimExpireMillis()
+	{
+		return claimExpireMillis;
+	}
+
+	public void setClaimExpireMillis(long claimExpireMillis)
+	{
+		this.claimExpireMillis = claimExpireMillis;
 	}
 
 	public PlatformTransactionManager getTransactionManager()
@@ -124,7 +137,8 @@ public class AiReportExecutionService
 		this.userService = userService;
 	}
 
-	public List<ReportDeliveryChannel> getDeliveryChannels()	{
+	public List<ReportDeliveryChannel> getDeliveryChannels()
+	{
 		return deliveryChannels;
 	}
 
@@ -148,6 +162,35 @@ public class AiReportExecutionService
 			return false;
 
 		Date startTime = new Date();
+		Date expireBefore = new Date(startTime.getTime() - this.claimExpireMillis);
+
+		// 多实例部署时通过数据库抢占，避免同一任务被多个实例重复执行
+		if (!this.reportTaskService.tryClaim(taskId, startTime, expireBefore))
+		{
+			LOGGER.info("报表任务正在由其他实例执行，跳过本轮，taskId=" + taskId);
+
+			return false;
+		}
+
+		try
+		{
+			return doExecute(task, taskId, startTime);
+		}
+		finally
+		{
+			try
+			{
+				this.reportTaskService.releaseClaim(taskId);
+			}
+			catch (Exception e)
+			{
+				LOGGER.warn("释放报表任务占用失败，taskId=" + taskId, e);
+			}
+		}
+	}
+
+	protected boolean doExecute(AiReportTaskEntity task, String taskId, Date startTime)
+	{
 		AiReportTaskHistoryEntity history = new AiReportTaskHistoryEntity(IDUtil.uuid());
 		history.setTaskId(taskId);
 		history.setStartTime(startTime);

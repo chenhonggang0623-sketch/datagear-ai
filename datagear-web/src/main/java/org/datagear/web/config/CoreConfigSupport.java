@@ -871,6 +871,7 @@ public class CoreConfigSupport implements ApplicationListener<ContextRefreshedEv
 		bean.setDeliveryChannels(java.util.Arrays.asList(this.aiInAppReportDeliveryChannel()));
 		bean.setTransactionManager(
 				new org.springframework.jdbc.datasource.DataSourceTransactionManager(this.dataSourceConfig.dataSource()));
+		bean.setClaimExpireMillis(environmentInt("ai.report.claimExpireMinutes", 30) * 60L * 1000L);
 
 		return bean;
 	}

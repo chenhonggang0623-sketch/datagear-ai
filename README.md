@@ -38,7 +38,7 @@ DataGear是一款开源免费的数据可视化分析平台，自由制作任何
 
 - 本仓库版本号为 `6.2.0`，AI 相关表结构位于 `datagear.sql` 的 `6.2.0` 版本块内，启动时由 `DbVersionManager` 自动创建。
 - 从 `6.1.0` 手工执行过 AI 建表 SQL 的实例可直接升级：`6.2.0` 块的建表语句带 `/*silent*/` 标记，重复建表只记录告警，不中断启动。
-- 定时报表任务与用户级并发限制为进程内实现，**仅适用于单实例部署**；多实例共享同一系统库时，同一任务可能被多个实例重复调度。
+- 定时报表任务通过数据库抢占（`AIRT_CLAIM_TIME`，默认占用 30 分钟，`ai.report.claimExpireMinutes` 可调）避免多实例重复执行；用户级并发限制仍为进程内实现。
 - 系统库仍只支持内置 Derby。MySQL/PostgreSQL 可作为**数据源**接入，但不能作为系统库：`datagear.sql` 含 Derby 专用语法（`CREATE FUNCTION ... STYLE JAVA`），且 MySQL 8 默认 `utf8mb4` 下上游 `DATAGEAR_DATA_SET_HTTP` 的 `VARCHAR(10000)` 会超出 65535 行宽限制。
 - AI 分析连接以只读方式执行 SQL，并受数据源表级权限与只读校验双重限制；外发结果行与列统计共用数据源级白名单开关。
 - 离线环境使用 `./start.sh --offline --jdk-home <JDK17目录>`，脚本不会联网下载。

@@ -31,7 +31,7 @@ import org.mybatis.spring.SqlSessionTemplate;
  * @author datagear@163.com
  *
  */
-public class AiUserQuotaServiceImpl extends AbstractMybatisEntityService<String, AiUserQuotaEntity>
+public class AiUserQuotaServiceImpl extends AbstractAiEntityService<AiUserQuotaEntity>
 		implements AiUserQuotaService
 {
 	protected static final String SQL_NAMESPACE = AiUserQuotaEntity.class.getName();

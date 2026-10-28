@@ -224,20 +224,10 @@ public class ChatAnalysisService
 
 		AiProviderEntity provider = request.getProvider();
 
-		if (provider == null)
-			return ChatAnalysisResult.failure("未配置可用的AI模型", 0);
+		String invalid = validateRequest(provider, request);
 
-		if (StringUtil.isEmpty(request.getSchemaId()))
-			return ChatAnalysisResult.failure("数据源不能为空", 0);
-
-		if (StringUtil.isEmpty(request.getQuestion()))
-			return ChatAnalysisResult.failure("问题不能为空", 0);
-
-		if (request.getQuestion().length() > MAX_QUESTION_LENGTH)
-			return ChatAnalysisResult.failure("问题不能超过" + MAX_QUESTION_LENGTH + "个字符", 0);
-
-		if (request.getHistory().size() >= request.getMaxTurns() * 2)
-			return ChatAnalysisResult.failure("会话轮次已达上限，请新建会话", 0);
+		if (invalid != null)
+			return ChatAnalysisResult.failure(invalid, 0);
 
 		int[] tokens = new int[] { 0, 0 };
 
@@ -249,16 +239,10 @@ public class ChatAnalysisService
 			return failure("未能在数据源中找到与问题相关的表，请补充描述", startTime, tokens);
 
 		List<Table> tables = new ArrayList<Table>(tableNames.size());
+		String tableError = loadTables(request.getSchemaId(), tableNames, tables);
 
-		for (String tableName : tableNames)
-		{
-			Table table = this.schemaProvider.getTable(request.getSchemaId(), tableName);
-
-			if (table == null)
-				return failure("表[" + tableName + "]不存在或无权访问", startTime, tokens);
-
-			tables.add(table);
-		}
+		if (tableError != null)
+			return failure(tableError, startTime, tokens);
 
 		String dialectName = this.schemaContextBuilder
 				.normalizeDialect(this.schemaProvider.getDialect(request.getSchemaId()));
@@ -272,8 +256,8 @@ public class ChatAnalysisService
 
 		try
 		{
-			firstResponse = this.aiClient.completeWithUsage(buildPlanRequest(request, dialectName, schemaContext,
-					historyBlock, semantics));
+			firstResponse = this.aiClient.completeWithUsage(
+					buildPlanRequest(request, dialectName, schemaContext, historyBlock, semantics));
 		}
 		catch (AiRequestException e)
 		{
@@ -317,32 +301,101 @@ public class ChatAnalysisService
 
 		try
 		{
-			StringBuilder answerBuilder = new StringBuilder();
-
-			AiResponse secondResponse = this.aiClient.streamComplete(
-					buildResultRequest(request, sql, execution, historyBlock), delta -> {
-						answerBuilder.append(delta);
-						actualListener.onAnswerDelta(delta);
-					});
-
-			addTokens(tokens, secondResponse);
-
-			answer = answerBuilder.toString();
-
-			if (StringUtil.isEmpty(answer))
-				answer = secondResponse.getContent();
-
-			if (StringUtil.isEmpty(answer))
-				return failure("模型没有返回分析结论", startTime, tokens);
+			answer = streamAnswer(request, sql, execution, historyBlock, actualListener, tokens);
 		}
 		catch (AiRequestException e)
 		{
 			return failure("生成分析结论失败：" + e.getMessage(), startTime, tokens);
 		}
 
-		ChatAnalysisResult result = success(answer, sql, execution, chart, startTime, tokens);
+		if (StringUtil.isEmpty(answer))
+			return failure("模型没有返回分析结论", startTime, tokens);
 
-		return result;
+		return success(answer, sql, execution, chart, startTime, tokens);
+	}
+
+	/**
+	 * 校验分析请求，返回错误信息，通过时返回{@code null}。
+	 *
+	 * @param provider
+	 * @param request
+	 * @return
+	 */
+	protected String validateRequest(AiProviderEntity provider, ChatAnalysisRequest request)
+	{
+		if (provider == null)
+			return "未配置可用的AI模型";
+
+		if (StringUtil.isEmpty(request.getSchemaId()))
+			return "数据源不能为空";
+
+		if (StringUtil.isEmpty(request.getQuestion()))
+			return "问题不能为空";
+
+		if (request.getQuestion().length() > MAX_QUESTION_LENGTH)
+			return "问题不能超过" + MAX_QUESTION_LENGTH + "个字符";
+
+		if (request.getHistory().size() >= request.getMaxTurns() * 2)
+			return "会话轮次已达上限，请新建会话";
+
+		return null;
+	}
+
+	/**
+	 * 加载选中的表元数据，返回错误信息，通过时返回{@code null}。
+	 *
+	 * @param schemaId
+	 * @param tableNames
+	 * @param tables
+	 * @return
+	 */
+	protected String loadTables(String schemaId, List<String> tableNames, List<Table> tables)
+	{
+		for (String tableName : tableNames)
+		{
+			Table table = this.schemaProvider.getTable(schemaId, tableName);
+
+			if (table == null)
+				return "表[" + tableName + "]不存在或无权访问";
+
+			tables.add(table);
+		}
+
+		return null;
+	}
+
+	/**
+	 * 调用模型生成结论并流式回调。
+	 *
+	 * @param request
+	 * @param sql
+	 * @param execution
+	 * @param historyBlock
+	 * @param listener
+	 * @param tokens
+	 * @return
+	 * @throws AiRequestException
+	 */
+	protected String streamAnswer(ChatAnalysisRequest request, String sql, SqlExecutionResult execution,
+			String historyBlock, ChatAnalysisListener listener, int[] tokens) throws AiRequestException
+	{
+		StringBuilder answerBuilder = new StringBuilder();
+
+		AiResponse secondResponse = this.aiClient.streamComplete(
+				buildResultRequest(request, sql, execution, historyBlock), delta ->
+				{
+					answerBuilder.append(delta);
+					listener.onAnswerDelta(delta);
+				});
+
+		addTokens(tokens, secondResponse);
+
+		String answer = answerBuilder.toString();
+
+		if (StringUtil.isEmpty(answer))
+			answer = secondResponse.getContent();
+
+		return answer;
 	}
 
 	protected List<String> selectTables(ChatAnalysisRequest request, List<SemanticEntry> semantics)

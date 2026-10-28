@@ -35,7 +35,7 @@ import org.springframework.security.crypto.encrypt.TextEncryptor;
  * @author datagear@163.com
  *
  */
-public class AiProviderServiceImpl extends AbstractMybatisEntityService<String, AiProviderEntity>
+public class AiProviderServiceImpl extends AbstractAiEntityService<AiProviderEntity>
 		implements AiProviderService
 {
 	protected static final String SQL_NAMESPACE = AiProviderEntity.class.getName();

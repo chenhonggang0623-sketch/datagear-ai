@@ -33,7 +33,7 @@ import org.mybatis.spring.SqlSessionTemplate;
  *
  */
 public class AiReportTaskHistoryServiceImpl
-		extends AbstractMybatisEntityService<String, AiReportTaskHistoryEntity>
+		extends AbstractAiEntityService<AiReportTaskHistoryEntity>
 		implements AiReportTaskHistoryService
 {
 	protected static final String SQL_NAMESPACE = AiReportTaskHistoryEntity.class.getName();

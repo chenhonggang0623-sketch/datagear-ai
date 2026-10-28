@@ -31,7 +31,7 @@ import org.mybatis.spring.SqlSessionTemplate;
  * @author datagear@163.com
  *
  */
-public class AiResultEgressServiceImpl extends AbstractMybatisEntityService<String, AiResultEgressEntity>
+public class AiResultEgressServiceImpl extends AbstractAiEntityService<AiResultEgressEntity>
 		implements AiResultEgressService
 {
 	protected static final String SQL_NAMESPACE = AiResultEgressEntity.class.getName();

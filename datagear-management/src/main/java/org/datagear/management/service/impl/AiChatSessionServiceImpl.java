@@ -18,7 +18,6 @@
 package org.datagear.management.service.impl;
 
 import java.util.Date;
-import java.util.Map;
 
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.datagear.management.domain.AiChatSessionEntity;
@@ -34,7 +33,7 @@ import org.mybatis.spring.SqlSessionTemplate;
  * @author datagear@163.com
  *
  */
-public class AiChatSessionServiceImpl extends AbstractMybatisEntityService<String, AiChatSessionEntity>
+public class AiChatSessionServiceImpl extends AbstractAiEntityService<AiChatSessionEntity>
 		implements AiChatSessionService
 {
 	protected static final String SQL_NAMESPACE = AiChatSessionEntity.class.getName();
@@ -57,12 +56,7 @@ public class AiChatSessionServiceImpl extends AbstractMybatisEntityService<Strin
 	@Override
 	public PagingData<AiChatSessionEntity> pagingQueryByUser(String userId, PagingQuery pagingQuery)
 	{
-		Map<String, Object> params = buildParamMap();
-
-		if (userId != null)
-			params.put("userId", userId);
-
-		return pagingQuery(pagingQuery, params, false);
+		return pagingQueryByUser("userId", userId, pagingQuery);
 	}
 
 	@Override

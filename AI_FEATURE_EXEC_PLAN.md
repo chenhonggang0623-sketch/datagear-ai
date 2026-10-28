@@ -1026,12 +1026,15 @@ mvn -DskipTests install
 - `DtbsSourceAiSqlExecutorMySQLTest` 4 项在真实 MySQL 上通过。
 - MySQL 作为系统库的尝试结论：不可行，`datagear.sql` 含 Derby 专用 `CREATE FUNCTION ... STYLE JAVA`，且 MySQL 8 默认 `utf8mb4` 下上游 `DATAGEAR_DATA_SET_HTTP` 超出 65535 行宽。系统库维持 Derby，MySQL/PostgreSQL 仅作为数据源。
 
-- 结构：`AiController` 内嵌的 18 个表单类提取到 `AiForms`（同包，静态导入），控制器由 2874 行降到 1830 行，URL 映射未变。
-- 测试：全量 `mvn test` 在 MySQL 8 上通过，11 个模块 SUCCESS，`datagear-web` 31 项（含 MySQL 执行器 4 项）。
+- 结构：`AiController` 内嵌的 18 个表单类提取到 `AiForms`（同包，静态导入），控制器由 2874 行降到约 1830 行，URL 映射未变。
+- 结构：报表任务、站内通知、平台指标端点拆分到 `AiReportController`，`AiController` 降至约 1470 行，映射路径不变。
+- 结构：11 个 AI 服务实现类统一继承 `AbstractAiEntityService`，按用户过滤的分页查询收敛为一个方法。
+- 结构：`ChatAnalysisService.analyze()` 拆分为 `validateRequest`、`loadTables`、`streamAnswer` 等步骤方法，主流程降至约 97 行。
+- 多实例：报表任务执行增加数据库抢占（`AIRT_CLAIM_TIME` + `tryClaim`/`releaseClaim`，默认占用 30 分钟，`ai.report.claimExpireMinutes` 可调），并新增 `AiReportTaskServiceImplTest` 2 项。
+- 测试：全量 `mvn test` 在 MySQL 8 与 PostgreSQL 16 上通过，11 个模块 SUCCESS，`datagear-web` 35 项，无跳过用例。
 
 ### 未完成
 
-- PostgreSQL 作为数据源已由 `DtbsSourceAiSqlExecutorPostgreSQLTest` 覆盖；系统库同理仅 Derby。
-- `AiReportController` 拆分（报表任务/通知/用量）与 `Ai*ServiceImpl`/Mapper 同构样板抽取，留待结构重构；当前发布前不做，避免改动请求映射。
-- 定时任务多实例重复调度未引入分布式锁（当前文档声明单实例部署）。
-- `ChatAnalysisService.analyze()` 仍为 128 行多职责方法，未拆分。
+- `Ai*EntityMapper.xml` 骨架仍逐表维护：列与条件差异导致无法共享 `<sql>` 片段，未强行抽象。
+- 用户级并发限制仍是进程内实现，多实例下需配合前置网关或改为分布式限流。
+- 系统库仍仅 Derby（MySQL/PostgreSQL 仅作数据源）。

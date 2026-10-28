@@ -34,6 +34,21 @@
 			AIRT_ID = #{entity.id}
 	</update>
 
+	<update id="claim">
+		UPDATE DATAGEAR_AI_REPORT_TASK SET
+			AIRT_CLAIM_TIME = #{now, jdbcType=TIMESTAMP}
+		WHERE
+			AIRT_ID = #{id}
+			AND (AIRT_CLAIM_TIME IS NULL OR AIRT_CLAIM_TIME &lt; #{expireBefore, jdbcType=TIMESTAMP})
+	</update>
+
+	<update id="releaseClaim">
+		UPDATE DATAGEAR_AI_REPORT_TASK SET
+			AIRT_CLAIM_TIME = NULL
+		WHERE
+			AIRT_ID = #{id}
+	</update>
+
 	<delete id="deleteById">
 		DELETE FROM DATAGEAR_AI_REPORT_TASK
 		WHERE
