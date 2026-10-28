@@ -204,9 +204,9 @@ install_maven() {
 	rm -f "$RUNTIME_DIR/maven.tar.gz"
 }
 
-JAR_PATH="$APP_HOME/datagear-webapp/target/datagear-6.1.0-bin/datagear-6.1.0/datagear-6.1.0.jar"
+JAR_PATH=$(ls -1 "$APP_HOME"/datagear-webapp/target/datagear-*-bin/datagear-*/datagear-*.jar 2>/dev/null | sort -V | tail -1)
 
-if [ "$FORCE_BUILD" -eq 1 ] || [ ! -f "$JAR_PATH" ]; then
+if [ "$FORCE_BUILD" -eq 1 ] || [ -z "$JAR_PATH" ] || [ ! -f "$JAR_PATH" ]; then
 	MVN_CMD=$(find_mvn || true)
 
 	if [ -z "$MVN_CMD" ]; then
@@ -222,6 +222,8 @@ if [ "$FORCE_BUILD" -eq 1 ] || [ ! -f "$JAR_PATH" ]; then
 	fi
 	"$MVN_CMD" -q -DskipTests package
 	cd - >/dev/null
+
+	JAR_PATH=$(ls -1 "$APP_HOME"/datagear-webapp/target/datagear-*-bin/datagear-*/datagear-*.jar 2>/dev/null | sort -V | tail -1)
 fi
 
 if [ ! -f "$JAR_PATH" ]; then
