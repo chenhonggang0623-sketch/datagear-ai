@@ -49,6 +49,8 @@ import org.datagear.management.domain.AiProviderEntity;
 import org.datagear.meta.SimpleTable;
 import org.datagear.meta.Table;
 import org.datagear.util.StringUtil;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 分析工作台服务。
@@ -62,6 +64,8 @@ import org.datagear.util.StringUtil;
  */
 public class ChatAnalysisService
 {
+	private static final Logger LOGGER = LoggerFactory.getLogger(ChatAnalysisService.class);
+
 	/** 最近对话保留的原始消息数 */
 	public static final int HISTORY_RAW_MESSAGES = 6;
 
@@ -351,6 +355,8 @@ public class ChatAnalysisService
 		}
 		catch (Exception e)
 		{
+			LOGGER.warn("加载数据源表列表失败，schemaId=" + request.getSchemaId(), e);
+
 			return new ArrayList<String>();
 		}
 
@@ -376,6 +382,8 @@ public class ChatAnalysisService
 		}
 		catch (Exception e)
 		{
+			LOGGER.warn("加载语义层失败，schemaId=" + schemaId, e);
+
 			return new ArrayList<SemanticEntry>();
 		}
 	}
@@ -383,7 +391,8 @@ public class ChatAnalysisService
 	protected Map<String, List<ColumnStatistics>> buildStatistics(AiProviderEntity provider,
 			ChatAnalysisRequest request, List<Table> tables)
 	{
-		if (!provider.isSampleStats() || this.statisticsProvider == null)
+		// 列统计包含真实数据取值（min/max/去重数），与结果行同属外发敏感数据，必须共用同一白名单开关
+		if (!request.isAllowResultRows() || !provider.isSampleStats() || this.statisticsProvider == null)
 			return null;
 
 		Map<String, List<ColumnStatistics>> statistics = new LinkedHashMap<String, List<ColumnStatistics>>();
@@ -397,6 +406,7 @@ public class ChatAnalysisService
 			}
 			catch (Exception e)
 			{
+				LOGGER.warn("加载列统计失败，schemaId=" + request.getSchemaId() + ", table=" + table.getName(), e);
 			}
 		}
 

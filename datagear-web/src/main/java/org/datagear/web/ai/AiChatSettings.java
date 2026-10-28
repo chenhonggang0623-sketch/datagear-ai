@@ -37,6 +37,9 @@ public class AiChatSettings
 	/** 单用户并发执行数 */
 	private int maxConcurrent = 1;
 
+	/** 分析任务排队上限，超出直接拒绝 */
+	private int queueCapacity = 100;
+
 	/** 发送给模型的结果样本行数 */
 	private int sampleRows = 20;
 
@@ -86,6 +89,16 @@ public class AiChatSettings
 	public void setMaxConcurrent(int maxConcurrent)
 	{
 		this.maxConcurrent = maxConcurrent;
+	}
+
+	public int getQueueCapacity()
+	{
+		return queueCapacity;
+	}
+
+	public void setQueueCapacity(int queueCapacity)
+	{
+		this.queueCapacity = queueCapacity;
 	}
 
 	public int getSampleRows()

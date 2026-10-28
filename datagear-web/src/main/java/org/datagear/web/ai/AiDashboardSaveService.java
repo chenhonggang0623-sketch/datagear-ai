@@ -56,6 +56,7 @@ import org.datagear.management.service.HtmlChartWidgetEntityService;
 import org.datagear.management.service.HtmlTplDashboardWidgetEntityService;
 import org.datagear.management.util.DtbsSourceConnectionFactory;
 import org.datagear.util.IDUtil;
+import org.datagear.util.JdbcUtil;
 import org.datagear.util.StringUtil;
 import org.datagear.util.sqlvalidator.DatabaseProfile;
 import org.datagear.util.sqlvalidator.SqlValidation;
@@ -328,6 +329,11 @@ public class AiDashboardSaveService
 	public DataSetEntity createSqlDataSet(User user, DtbsSource dtbsSource, String sql, String name)
 			throws Throwable
 	{
+		SqlValidation validation = this.sqlValidator.validate(sql, new DatabaseProfile());
+
+		if (!validation.isValid())
+			throw new AiException("SQL未通过只读校验：" + validation.getInvalidMessage());
+
 		List<DataSetField> fields = resolveFields(dtbsSource, sql);
 
 		if (fields.isEmpty())
@@ -559,9 +565,34 @@ public class AiDashboardSaveService
 	{
 		FieldResolvingSqlDataSet dataSet = new FieldResolvingSqlDataSet();
 		dataSet.setSql(sql);
-		dataSet.setConnectionFactory(new DtbsSourceConnectionFactory(this.connectionSource, dtbsSource));
+		dataSet.setConnectionFactory(new ReadOnlyDtbsSourceConnectionFactory(this.connectionSource, dtbsSource));
 
 		return dataSet.resolveFields();
+	}
+
+	/**
+	 * 只读连接工厂。
+	 * <p>
+	 * 解析结果字段时仍会执行SQL，必须使用只读连接作为只读校验之外的第二道防线。
+	 * </p>
+	 */
+	protected static class ReadOnlyDtbsSourceConnectionFactory extends DtbsSourceConnectionFactory
+	{
+		private static final long serialVersionUID = 1L;
+
+		public ReadOnlyDtbsSourceConnectionFactory(ConnectionSource connectionSource, DtbsSource dtbsSource)
+		{
+			super(connectionSource, dtbsSource);
+		}
+
+		@Override
+		public java.sql.Connection get() throws Exception
+		{
+			java.sql.Connection cn = super.get();
+			JdbcUtil.setReadonlyIfSupports(cn, true);
+
+			return cn;
+		}
 	}
 
 	/**
@@ -573,7 +604,11 @@ public class AiDashboardSaveService
 
 		public List<DataSetField> resolveFields() throws Throwable
 		{
-			TemplateResolvedDataSetResult result = resolveResult(new DataSetQuery(), true);
+			// 仅为获取字段信息，限制只取一行，避免大结果集全部读入内存
+			DataSetQuery query = new DataSetQuery();
+			query.setResultFetchSize(1);
+
+			TemplateResolvedDataSetResult result = resolveResult(query, true);
 
 			return (result == null ? new ArrayList<DataSetField>() : result.getFields());
 		}

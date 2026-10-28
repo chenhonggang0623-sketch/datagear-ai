@@ -17,11 +17,14 @@
 
 package org.datagear.management.service.impl;
 
+import java.util.Map;
+
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.datagear.management.domain.AiTokenUsageEntity;
 import org.datagear.management.service.AiTokenUsageService;
 import org.datagear.management.util.dialect.MbSqlDialect;
 import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.dao.DuplicateKeyException;
 
 /**
  * {@linkplain AiTokenUsageService}实现类。
@@ -64,24 +67,31 @@ public class AiTokenUsageServiceImpl extends AbstractMybatisEntityService<String
 			return;
 
 		String id = buildId(userId, usageDate);
-		AiTokenUsageEntity entity = getById(id);
 
-		if (entity == null)
+		Map<String, Object> params = buildParamMap();
+		params.put("id", id);
+		params.put("tokens", tokens);
+
+		// 先做原子累加，避免并发场景下读-改-写丢失更新
+		if (updateMybatis("addTokens", params) <= 0)
 		{
-			entity = new AiTokenUsageEntity(id);
+			AiTokenUsageEntity entity = new AiTokenUsageEntity(id);
 			entity.setUserId(userId);
 			entity.setUsageDate(usageDate);
 			entity.setTokens(tokens);
 
-			add(entity);
-			cacheEvict(id);
+			try
+			{
+				add(entity);
+			}
+			catch (DuplicateKeyException e)
+			{
+				// 并发首次写入冲突，说明记录已由其他线程创建，改为累加
+				updateMybatis("addTokens", params);
+			}
 		}
-		else
-		{
-			entity.setTokens(entity.getTokens() + tokens);
 
-			update(entity);
-		}
+		cacheEvict(id);
 	}
 
 	protected String buildId(String userId, String usageDate)

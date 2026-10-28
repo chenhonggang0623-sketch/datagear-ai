@@ -21,6 +21,8 @@ import java.util.Date;
 import java.util.List;
 
 import org.datagear.management.domain.AiReportTaskEntity;
+import org.datagear.management.util.PagingQuery;
+import org.datagear.util.query.PagingData;
 
 /**
  * {@linkplain AiReportTaskEntity}业务服务接口。
@@ -36,6 +38,15 @@ public interface AiReportTaskService extends EntityService<String, AiReportTaskE
 	 * @return
 	 */
 	List<AiReportTaskEntity> getEnabledTasks();
+
+	/**
+	 * 分页查询指定创建用户的任务。
+	 *
+	 * @param createUserId
+	 * @param pagingQuery
+	 * @return
+	 */
+	PagingData<AiReportTaskEntity> pagingQueryByUser(String createUserId, PagingQuery pagingQuery);
 
 	/**
 	 * 修改启用状态。

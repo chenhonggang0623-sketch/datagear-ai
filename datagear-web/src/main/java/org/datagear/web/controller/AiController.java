@@ -25,6 +25,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.datagear.ai.AiException;
 import org.datagear.ai.chat.ChatAnalysisListener;
@@ -32,11 +38,9 @@ import org.datagear.ai.chat.ChatAnalysisRequest;
 import org.datagear.ai.chat.ChatAnalysisResult;
 import org.datagear.ai.chat.ChatAnalysisService;
 import org.datagear.ai.dashboard.ChartPluginProvider;
-import org.datagear.ai.dashboard.DashboardPlan;
 import org.datagear.ai.dashboard.DashboardGenerationResult;
 import org.datagear.ai.dashboard.DashboardGenerationService;
 import org.datagear.ai.dashboard.DashboardHtmlBuilder;
-import org.datagear.ai.file.FileColumn;
 import org.datagear.ai.file.FileTable;
 import org.datagear.ai.file.TableDraftService;
 import org.datagear.ai.schema.AutoTableSelector;
@@ -77,6 +81,7 @@ import org.datagear.web.ai.AiCleanupService;
 import org.datagear.web.ai.AiReportTaskScheduler;
 import org.datagear.web.ai.AiUsageReport;
 import org.datagear.web.ai.AiUsageService;
+import org.datagear.web.ai.AiUserConcurrencyLimiter;
 import org.datagear.web.ai.AiDashboardSaveService;
 import org.datagear.web.ai.FileModelingService;
 import org.datagear.meta.Column;
@@ -99,6 +104,8 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import static org.datagear.web.controller.AiForms.*;
+
 /**
  * AI功能控制器。
  *
@@ -109,6 +116,11 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RequestMapping("/ai")
 public class AiController extends AbstractDtbsSourceConnController
 {
+	private static final Logger LOGGER = LoggerFactory.getLogger(AiController.class);
+
+	/** 分析提问SSE超时时间（毫秒） */
+	protected static final long CHAT_SSE_TIMEOUT_MS = 5 * 60 * 1000L;
+
 	@Autowired
 	private AiProviderService aiProviderService;
 
@@ -129,6 +141,9 @@ public class AiController extends AbstractDtbsSourceConnController
 
 	@Autowired
 	private AiChatSettings aiChatSettings;
+
+	@Autowired
+	private AiUserConcurrencyLimiter aiUserConcurrencyLimiter;
 
 	@Autowired
 	private AiChatReportSaveService aiChatReportSaveService;
@@ -543,6 +558,8 @@ public class AiController extends AbstractDtbsSourceConnController
 		User user = getCurrentUserNotAnonymous();
 		DtbsSource dtbsSource = getDtbsSourceForUserNotNull(user, form.getDtbsSourceId());
 
+		checkReadTableDataPermission(dtbsSource, user);
+
 		if (StringUtil.isEmpty(form.getSql()))
 			throw new AiException("SQL不能为空");
 
@@ -693,7 +710,22 @@ public class AiController extends AbstractDtbsSourceConnController
 		if (quota > 0 && this.aiTokenUsageService.getTokens(user.getId(), today) >= quota)
 			throw new AiException("今日Token配额已用完，请联系管理员");
 
-		List<AiChatMessageEntity> history = this.aiChatMessageService.getBySession(session.getId());
+		// 同一用户的配额检查与执行串行化，避免并发提问绕过每日配额上限
+		if (!this.aiUserConcurrencyLimiter.tryAcquire(user.getId()))
+			throw new AiException("当前用户已有分析任务在执行，请等待完成后再试");
+
+		List<AiChatMessageEntity> history;
+
+		try
+		{
+			history = this.aiChatMessageService.getBySession(session.getId());
+		}
+		catch (Throwable t)
+		{
+			this.aiUserConcurrencyLimiter.release(user.getId());
+
+			throw t;
+		}
 
 		AiChatMessageEntity userMessage = new AiChatMessageEntity(IDUtil.uuid());
 		userMessage.setSessionId(session.getId());
@@ -701,15 +733,58 @@ public class AiController extends AbstractDtbsSourceConnController
 		userMessage.setContent(form.getQuestion());
 		userMessage.setCreateTime(new Date());
 
-		this.aiChatMessageService.add(userMessage);
+		try
+		{
+			this.aiChatMessageService.add(userMessage);
+		}
+		catch (Throwable t)
+		{
+			this.aiUserConcurrencyLimiter.release(user.getId());
 
-		final SseEmitter emitter = new SseEmitter(5 * 60 * 1000L);
+			throw t;
+		}
+
+		final SseEmitter emitter = new SseEmitter(CHAT_SSE_TIMEOUT_MS);
+		final AtomicReference<Future<?>> futureRef = new AtomicReference<Future<?>>();
+
+		emitter.onTimeout(() ->
+		{
+			LOGGER.warn("分析提问SSE超时，sessionId=" + session.getId());
+			cancelFuture(futureRef);
+			safeComplete(emitter);
+		});
+
+		emitter.onError(t ->
+		{
+			LOGGER.debug("分析提问SSE连接异常，sessionId=" + session.getId(), t);
+			cancelFuture(futureRef);
+		});
 
 		final AiProviderEntity finalProvider = provider;
 		final List<AiChatMessageEntity> finalHistory = history;
 
-		this.aiChatExecutor.execute(() -> runChatAsk(user, session, finalProvider, form.getQuestion(), finalHistory,
-				today, emitter));
+		try
+		{
+			futureRef.set(this.aiChatExecutor.submit(() ->
+			{
+				try
+				{
+					runChatAsk(user, session, finalProvider, form.getQuestion(), finalHistory, today, emitter);
+				}
+				finally
+				{
+					this.aiUserConcurrencyLimiter.release(user.getId());
+				}
+			}));
+		}
+		catch (RejectedExecutionException e)
+		{
+			LOGGER.warn("分析提问任务被拒绝，sessionId=" + session.getId(), e);
+
+			this.aiUserConcurrencyLimiter.release(user.getId());
+
+			throw new AiException("AI服务繁忙，请稍后再试");
+		}
 
 		return emitter;
 	}
@@ -790,7 +865,8 @@ public class AiController extends AbstractDtbsSourceConnController
 		}
 		catch (Throwable t)
 		{
-			// 消息落库失败不影响已有结果返回
+			// 消息落库失败不影响已有结果返回，但必须记录，避免会话状态与计费静默丢失
+			LOGGER.warn("保存助手消息失败，sessionId=" + session.getId(), t);
 		}
 
 		long totalTokens = 0;
@@ -809,6 +885,7 @@ public class AiController extends AbstractDtbsSourceConnController
 			}
 			catch (Throwable t)
 			{
+				LOGGER.warn("记录Token用量失败，userId=" + user.getId() + ", date=" + usageDate, t);
 			}
 		}
 
@@ -818,6 +895,7 @@ public class AiController extends AbstractDtbsSourceConnController
 		}
 		catch (Throwable t)
 		{
+			LOGGER.debug("更新会话时间失败，sessionId=" + session.getId(), t);
 		}
 
 		Map<String, Object> done = new LinkedHashMap<String, Object>();
@@ -828,18 +906,23 @@ public class AiController extends AbstractDtbsSourceConnController
 		done.put("completionTokens", result.getCompletionTokens());
 		done.put("chart", result.getChart());
 
-		if (result.isSuccess())
+		try
 		{
-			sendEvent(emitter, "done", done);
+			if (result.isSuccess())
+			{
+				sendEvent(emitter, "done", done);
+			}
+			else
+			{
+				done.put("message", result.getError());
+
+				sendEvent(emitter, "error", done);
+			}
 		}
-		else
+		finally
 		{
-			done.put("message", result.getError());
-
-			sendEvent(emitter, "error", done);
+			safeComplete(emitter);
 		}
-
-		emitter.complete();
 	}
 
 	protected Map<String, Object> executionData(SqlExecutionResult execution)
@@ -887,6 +970,41 @@ public class AiController extends AbstractDtbsSourceConnController
 		{
 			// 客户端断开，忽略
 		}
+		catch (IllegalStateException e)
+		{
+			// 连接已结束或已超时，后续事件不再发送
+			LOGGER.debug("SSE连接已结束，丢弃事件：" + name, e);
+		}
+	}
+
+	/**
+	 * 结束SSE连接，忽略重复结束导致的异常。
+	 *
+	 * @param emitter
+	 */
+	protected void safeComplete(SseEmitter emitter)
+	{
+		try
+		{
+			emitter.complete();
+		}
+		catch (Exception e)
+		{
+			LOGGER.debug("结束SSE连接时出现异常", e);
+		}
+	}
+
+	/**
+	 * 取消仍在执行的分析任务，避免超时或断开后继续消耗模型配额。
+	 *
+	 * @param futureRef
+	 */
+	protected void cancelFuture(AtomicReference<Future<?>> futureRef)
+	{
+		Future<?> future = futureRef.get();
+
+		if (future != null && !future.isDone())
+			future.cancel(true);
 	}
 
 	protected String currentUsageDate()
@@ -968,7 +1086,13 @@ public class AiController extends AbstractDtbsSourceConnController
 	public PagingData<AiReportTaskEntity> reportTaskPagingQueryData(
 			@RequestBody(required = false) PagingQuery pagingQuery) throws Throwable
 	{
-		return this.aiReportTaskService.pagingQuery(pagingQuery == null ? new PagingQuery() : pagingQuery);
+		User user = getCurrentUserNotAnonymous();
+		PagingQuery pq = (pagingQuery == null ? new PagingQuery() : pagingQuery);
+
+		if (user.isAdmin())
+			return this.aiReportTaskService.pagingQuery(pq);
+
+		return this.aiReportTaskService.pagingQueryByUser(user.getId(), pq);
 	}
 
 	@RequestMapping(value = "/reportTask/saveAdd", method = RequestMethod.POST, produces = CONTENT_TYPE_JSON)
@@ -988,6 +1112,9 @@ public class AiController extends AbstractDtbsSourceConnController
 		}
 		catch (Exception e)
 		{
+			LOGGER.warn("新增报表任务后调度失败，taskId=" + task.getId(), e);
+
+			throw new AiException("任务已保存，但调度失败：" + e.getMessage());
 		}
 
 		return successId(task.getId());
@@ -997,10 +1124,7 @@ public class AiController extends AbstractDtbsSourceConnController
 	@ResponseBody
 	public Map<String, Object> reportTaskSaveEdit(@RequestBody AiReportTaskForm form) throws Throwable
 	{
-		AiReportTaskEntity task = this.aiReportTaskService.getById(form.getId());
-
-		if (task == null)
-			throw new AiException("任务不存在");
+		AiReportTaskEntity task = getOwnedReportTask(form.getId());
 
 		applyReportTaskForm(task, form);
 
@@ -1012,6 +1136,9 @@ public class AiController extends AbstractDtbsSourceConnController
 		}
 		catch (Exception e)
 		{
+			LOGGER.warn("更新报表任务后调度失败，taskId=" + task.getId(), e);
+
+			throw new AiException("任务已保存，但调度失败：" + e.getMessage());
 		}
 
 		return successId(task.getId());
@@ -1025,6 +1152,8 @@ public class AiController extends AbstractDtbsSourceConnController
 
 		for (String id : ids)
 		{
+			getOwnedReportTask(id);
+
 			this.aiReportTaskScheduler.unschedule(id);
 			this.aiReportTaskService.deleteById(id);
 		}
@@ -1039,10 +1168,7 @@ public class AiController extends AbstractDtbsSourceConnController
 	@ResponseBody
 	public Map<String, Object> reportTaskSetEnabled(@RequestBody AiReportTaskEnabledForm form) throws Throwable
 	{
-		AiReportTaskEntity task = this.aiReportTaskService.getById(form.getId());
-
-		if (task == null)
-			throw new AiException("任务不存在");
+		AiReportTaskEntity task = getOwnedReportTask(form.getId());
 
 		this.aiReportTaskService.updateEnabled(task.getId(), form.isEnabled());
 
@@ -1052,6 +1178,8 @@ public class AiController extends AbstractDtbsSourceConnController
 		}
 		catch (Exception e)
 		{
+			LOGGER.warn("修改任务启用状态后调度失败，taskId=" + task.getId(), e);
+
 			this.aiReportTaskScheduler.unschedule(task.getId());
 		}
 
@@ -1065,6 +1193,8 @@ public class AiController extends AbstractDtbsSourceConnController
 	@ResponseBody
 	public Map<String, Object> reportTaskRunNow(@RequestBody AiReportTaskEnabledForm form) throws Throwable
 	{
+		getOwnedReportTask(form.getId());
+
 		boolean success = this.aiReportTaskScheduler.runNow(form.getId());
 
 		Map<String, Object> re = new LinkedHashMap<String, Object>();
@@ -1078,7 +1208,38 @@ public class AiController extends AbstractDtbsSourceConnController
 	public List<AiReportTaskHistoryEntity> reportTaskHistory(@RequestParam("taskId") String taskId)
 			throws Throwable
 	{
+		getOwnedReportTask(taskId);
+
 		return this.aiReportTaskHistoryService.getByTask(taskId);
+	}
+
+	/**
+	 * 获取当前用户有权访问的报表任务。
+	 * <p>
+	 * 非管理员只能访问自己创建的任务，避免通过任务ID越权操作他人任务与历史记录。
+	 * </p>
+	 *
+	 * @param id
+	 * @return
+	 * @throws Throwable
+	 */
+	protected AiReportTaskEntity getOwnedReportTask(String id) throws Throwable
+	{
+		User user = getCurrentUserNotAnonymous();
+		AiReportTaskEntity task = this.aiReportTaskService.getById(id);
+
+		if (task == null || !canAccessReportTask(user, task))
+			throw new AiException("任务不存在");
+
+		return task;
+	}
+
+	protected boolean canAccessReportTask(User user, AiReportTaskEntity task)
+	{
+		if (user.isAdmin())
+			return true;
+
+		return task.getCreateUserId() != null && task.getCreateUserId().equals(user.getId());
 	}
 
 	protected void applyReportTaskForm(AiReportTaskEntity task, AiReportTaskForm form)
@@ -1664,1050 +1825,6 @@ public class AiController extends AbstractDtbsSourceConnController
 	}
 
 	/*-------------------------------------------------------------------*/
-	/* 表单类 */
+	/* 表单类见 AiForms */
 	/*-------------------------------------------------------------------*/
-
-	public static class AiReportTaskForm
-	{
-		private String id;
-
-		private String name;
-
-		private String cron;
-
-		private String dashboardId;
-
-		private String recipients;
-
-		private boolean enabled = true;
-
-		public AiReportTaskForm()
-		{
-			super();
-		}
-
-		public String getId()
-		{
-			return id;
-		}
-
-		public void setId(String id)
-		{
-			this.id = id;
-		}
-
-		public String getName()
-		{
-			return name;
-		}
-
-		public void setName(String name)
-		{
-			this.name = name;
-		}
-
-		public String getCron()
-		{
-			return cron;
-		}
-
-		public void setCron(String cron)
-		{
-			this.cron = cron;
-		}
-
-		public String getDashboardId()
-		{
-			return dashboardId;
-		}
-
-		public void setDashboardId(String dashboardId)
-		{
-			this.dashboardId = dashboardId;
-		}
-
-		public String getRecipients()
-		{
-			return recipients;
-		}
-
-		public void setRecipients(String recipients)
-		{
-			this.recipients = recipients;
-		}
-
-		public boolean isEnabled()
-		{
-			return enabled;
-		}
-
-		public void setEnabled(boolean enabled)
-		{
-			this.enabled = enabled;
-		}
-	}
-
-	public static class AiReportTaskEnabledForm
-	{
-		private String id;
-
-		private boolean enabled = true;
-
-		public AiReportTaskEnabledForm()
-		{
-			super();
-		}
-
-		public String getId()
-		{
-			return id;
-		}
-
-		public void setId(String id)
-		{
-			this.id = id;
-		}
-
-		public boolean isEnabled()
-		{
-			return enabled;
-		}
-
-		public void setEnabled(boolean enabled)
-		{
-			this.enabled = enabled;
-		}
-	}
-
-	public static class AiDeleteForm
-	{
-		private List<String> ids;
-
-		public AiDeleteForm()
-		{
-			super();
-		}
-
-		public List<String> getIds()
-		{
-			return ids;
-		}
-
-		public void setIds(List<String> ids)
-		{
-			this.ids = ids;
-		}
-	}
-
-	public static class AiChatReportForm
-	{
-		/** 数据源ID */
-		private String dtbsSourceId;
-
-		/** 报表标题 */
-		private String title;
-
-		/** 分析结论 */
-		private String answer;
-
-		/** 查询SQL */
-		private String sql;
-
-		/** 结果列名 */
-		private List<String> columns;
-
-		/** 结果行 */
-		private List<List<String>> rows;
-
-		/** 结果是否被截断 */
-		private boolean truncated = false;
-
-		public AiChatReportForm()
-		{
-			super();
-		}
-
-		public String getDtbsSourceId()
-		{
-			return dtbsSourceId;
-		}
-
-		public void setDtbsSourceId(String dtbsSourceId)
-		{
-			this.dtbsSourceId = dtbsSourceId;
-		}
-
-		public String getTitle()
-		{
-			return title;
-		}
-
-		public void setTitle(String title)
-		{
-			this.title = title;
-		}
-
-		public String getAnswer()
-		{
-			return answer;
-		}
-
-		public void setAnswer(String answer)
-		{
-			this.answer = answer;
-		}
-
-		public String getSql()
-		{
-			return sql;
-		}
-
-		public void setSql(String sql)
-		{
-			this.sql = sql;
-		}
-
-		public List<String> getColumns()
-		{
-			return columns;
-		}
-
-		public void setColumns(List<String> columns)
-		{
-			this.columns = columns;
-		}
-
-		public List<List<String>> getRows()
-		{
-			return rows;
-		}
-
-		public void setRows(List<List<String>> rows)
-		{
-			this.rows = rows;
-		}
-
-		public boolean isTruncated()
-		{
-			return truncated;
-		}
-
-		public void setTruncated(boolean truncated)
-		{
-			this.truncated = truncated;
-		}
-	}
-
-	public static class AiChatSaveDataSetForm
-	{
-		/** 数据源ID */
-		private String dtbsSourceId;
-
-		/** SQL */
-		private String sql;
-
-		/** 数据集名称 */
-		private String name;
-
-		public AiChatSaveDataSetForm()
-		{
-			super();
-		}
-
-		public String getDtbsSourceId()
-		{
-			return dtbsSourceId;
-		}
-
-		public void setDtbsSourceId(String dtbsSourceId)
-		{
-			this.dtbsSourceId = dtbsSourceId;
-		}
-
-		public String getSql()
-		{
-			return sql;
-		}
-
-		public void setSql(String sql)
-		{
-			this.sql = sql;
-		}
-
-		public String getName()
-		{
-			return name;
-		}
-
-		public void setName(String name)
-		{
-			this.name = name;
-		}
-	}
-
-	public static class AiChatSessionForm
-	{
-		/** 会话ID，新增时为空 */
-		private String id;
-
-		/** 数据源ID，新增时必填 */
-		private String dtbsSourceId;
-
-		/** 会话标题 */
-		private String title;
-
-		public AiChatSessionForm()
-		{
-			super();
-		}
-
-		public String getId()
-		{
-			return id;
-		}
-
-		public void setId(String id)
-		{
-			this.id = id;
-		}
-
-		public String getDtbsSourceId()
-		{
-			return dtbsSourceId;
-		}
-
-		public void setDtbsSourceId(String dtbsSourceId)
-		{
-			this.dtbsSourceId = dtbsSourceId;
-		}
-
-		public String getTitle()
-		{
-			return title;
-		}
-
-		public void setTitle(String title)
-		{
-			this.title = title;
-		}
-	}
-
-	public static class AiChatSessionDeleteForm
-	{
-		private List<String> ids;
-
-		public AiChatSessionDeleteForm()
-		{
-			super();
-		}
-
-		public List<String> getIds()
-		{
-			return ids;
-		}
-
-		public void setIds(List<String> ids)
-		{
-			this.ids = ids;
-		}
-	}
-
-	public static class AiChatAskForm
-	{
-		/** 本轮问题 */
-		private String question;
-
-		/** 模型配置ID，为空时使用第一个已启用配置 */
-		private String providerId;
-
-		public AiChatAskForm()
-		{
-			super();
-		}
-
-		public String getQuestion()
-		{
-			return question;
-		}
-
-		public void setQuestion(String question)
-		{
-			this.question = question;
-		}
-
-		public String getProviderId()
-		{
-			return providerId;
-		}
-
-		public void setProviderId(String providerId)
-		{
-			this.providerId = providerId;
-		}
-	}
-
-	public static class AiEgressForm
-	{
-		/** 数据源ID */
-		private String dtbsSourceId;
-
-		/** 是否允许发送结果行 */
-		private boolean enabled = false;
-
-		public AiEgressForm()
-		{
-			super();
-		}
-
-		public String getDtbsSourceId()
-		{
-			return dtbsSourceId;
-		}
-
-		public void setDtbsSourceId(String dtbsSourceId)
-		{
-			this.dtbsSourceId = dtbsSourceId;
-		}
-
-		public boolean isEnabled()
-		{
-			return enabled;
-		}
-
-		public void setEnabled(boolean enabled)
-		{
-			this.enabled = enabled;
-		}
-	}
-
-	public static class AiQuotaForm
-	{
-		/** 用户ID */
-		private String userId;
-
-		/** 每日token配额，0表示不限制 */
-		private int dailyTokenQuota = 0;
-
-		public AiQuotaForm()
-		{
-			super();
-		}
-
-		public String getUserId()
-		{
-			return userId;
-		}
-
-		public void setUserId(String userId)
-		{
-			this.userId = userId;
-		}
-
-		public int getDailyTokenQuota()
-		{
-			return dailyTokenQuota;
-		}
-
-		public void setDailyTokenQuota(int dailyTokenQuota)
-		{
-			this.dailyTokenQuota = dailyTokenQuota;
-		}
-	}
-
-	public static class AiSqlGenerateForm
-	{
-		/** 数据源ID */
-		private String dtbsSourceId;
-
-		/** 模型配置ID，为空时使用第一个已启用配置 */
-		private String providerId;
-
-		/** 参与生成的表名 */
-		private List<String> tables;
-
-		/** 需求描述 */
-		private String requirement;
-
-		public AiSqlGenerateForm()
-		{
-			super();
-		}
-
-		public String getDtbsSourceId()
-		{
-			return dtbsSourceId;
-		}
-
-		public void setDtbsSourceId(String dtbsSourceId)
-		{
-			this.dtbsSourceId = dtbsSourceId;
-		}
-
-		public String getProviderId()
-		{
-			return providerId;
-		}
-
-		public void setProviderId(String providerId)
-		{
-			this.providerId = providerId;
-		}
-
-		public List<String> getTables()
-		{
-			return tables;
-		}
-
-		public void setTables(List<String> tables)
-		{
-			this.tables = tables;
-		}
-
-		public String getRequirement()
-		{
-			return requirement;
-		}
-
-		public void setRequirement(String requirement)
-		{
-			this.requirement = requirement;
-		}
-	}
-
-	public static class AiDashboardGenerateForm
-	{
-		private String dtbsSourceId;
-
-		private String providerId;
-
-		private List<String> tables;
-
-		private String requirement;
-
-		private String sql;
-
-		public AiDashboardGenerateForm()
-		{
-			super();
-		}
-
-		public String getDtbsSourceId()
-		{
-			return dtbsSourceId;
-		}
-
-		public void setDtbsSourceId(String dtbsSourceId)
-		{
-			this.dtbsSourceId = dtbsSourceId;
-		}
-
-		public String getProviderId()
-		{
-			return providerId;
-		}
-
-		public void setProviderId(String providerId)
-		{
-			this.providerId = providerId;
-		}
-
-		public List<String> getTables()
-		{
-			return tables;
-		}
-
-		public void setTables(List<String> tables)
-		{
-			this.tables = tables;
-		}
-
-		public String getRequirement()
-		{
-			return requirement;
-		}
-
-		public void setRequirement(String requirement)
-		{
-			this.requirement = requirement;
-		}
-
-		public String getSql()
-		{
-			return sql;
-		}
-
-		public void setSql(String sql)
-		{
-			this.sql = sql;
-		}
-	}
-
-	public static class AiDashboardSaveForm
-	{
-		private String dtbsSourceId;
-
-		private String sql;
-
-		private DashboardPlan plan;
-
-		public AiDashboardSaveForm()
-		{
-			super();
-		}
-
-		public String getDtbsSourceId()
-		{
-			return dtbsSourceId;
-		}
-
-		public void setDtbsSourceId(String dtbsSourceId)
-		{
-			this.dtbsSourceId = dtbsSourceId;
-		}
-
-		public String getSql()
-		{
-			return sql;
-		}
-
-		public void setSql(String sql)
-		{
-			this.sql = sql;
-		}
-
-		public DashboardPlan getPlan()
-		{
-			return plan;
-		}
-
-		public void setPlan(DashboardPlan plan)
-		{
-			this.plan = plan;
-		}
-	}
-
-	public static class AiSqlAdoptForm
-	{
-		/** 生成记录ID */
-		private String recordId;
-
-		public AiSqlAdoptForm()
-		{
-			super();
-		}
-
-		public String getRecordId()
-		{
-			return recordId;
-		}
-
-		public void setRecordId(String recordId)
-		{
-			this.recordId = recordId;
-		}
-	}
-
-	public static class AiProviderForm
-	{
-		private String id;
-
-		private String name;
-
-		private String baseUrl;
-
-		private String model;
-
-		private String apiKey;
-
-		private int timeout;
-
-		private int maxTokens;
-
-		private boolean enabled = true;
-
-		private boolean sampleStats = false;
-
-		private boolean sendResultRows = false;
-
-		private int dailyTokenQuota = 0;
-
-		public AiProviderForm()
-		{
-			super();
-		}
-
-		public String getId()
-		{
-			return id;
-		}
-
-		public void setId(String id)
-		{
-			this.id = id;
-		}
-
-		public String getName()
-		{
-			return name;
-		}
-
-		public void setName(String name)
-		{
-			this.name = name;
-		}
-
-		public String getBaseUrl()
-		{
-			return baseUrl;
-		}
-
-		public void setBaseUrl(String baseUrl)
-		{
-			this.baseUrl = baseUrl;
-		}
-
-		public String getModel()
-		{
-			return model;
-		}
-
-		public void setModel(String model)
-		{
-			this.model = model;
-		}
-
-		public String getApiKey()
-		{
-			return apiKey;
-		}
-
-		public void setApiKey(String apiKey)
-		{
-			this.apiKey = apiKey;
-		}
-
-		public int getTimeout()
-		{
-			return timeout;
-		}
-
-		public void setTimeout(int timeout)
-		{
-			this.timeout = timeout;
-		}
-
-		public int getMaxTokens()
-		{
-			return maxTokens;
-		}
-
-		public void setMaxTokens(int maxTokens)
-		{
-			this.maxTokens = maxTokens;
-		}
-
-		public boolean isEnabled()
-		{
-			return enabled;
-		}
-
-		public void setEnabled(boolean enabled)
-		{
-			this.enabled = enabled;
-		}
-
-		public boolean isSampleStats()
-		{
-			return sampleStats;
-		}
-
-		public void setSampleStats(boolean sampleStats)
-		{
-			this.sampleStats = sampleStats;
-		}
-
-		public boolean isSendResultRows()
-		{
-			return sendResultRows;
-		}
-
-		public void setSendResultRows(boolean sendResultRows)
-		{
-			this.sendResultRows = sendResultRows;
-		}
-
-		public int getDailyTokenQuota()
-		{
-			return dailyTokenQuota;
-		}
-
-		public void setDailyTokenQuota(int dailyTokenQuota)
-		{
-			this.dailyTokenQuota = dailyTokenQuota;
-		}
-	}
-
-	public static class AiSemanticForm
-	{
-		private String id;
-
-		private String schemaId;
-
-		private String type;
-
-		private String tableName;
-
-		private String columnName;
-
-		private String name;
-
-		private String synonyms;
-
-		private String definition;
-
-		private String exampleQuestion;
-
-		private String exampleSql;
-
-		public AiSemanticForm()
-		{
-			super();
-		}
-
-		public String getId()
-		{
-			return id;
-		}
-
-		public void setId(String id)
-		{
-			this.id = id;
-		}
-
-		public String getSchemaId()
-		{
-			return schemaId;
-		}
-
-		public void setSchemaId(String schemaId)
-		{
-			this.schemaId = schemaId;
-		}
-
-		public String getType()
-		{
-			return type;
-		}
-
-		public void setType(String type)
-		{
-			this.type = type;
-		}
-
-		public String getTableName()
-		{
-			return tableName;
-		}
-
-		public void setTableName(String tableName)
-		{
-			this.tableName = tableName;
-		}
-
-		public String getColumnName()
-		{
-			return columnName;
-		}
-
-		public void setColumnName(String columnName)
-		{
-			this.columnName = columnName;
-		}
-
-		public String getName()
-		{
-			return name;
-		}
-
-		public void setName(String name)
-		{
-			this.name = name;
-		}
-
-		public String getSynonyms()
-		{
-			return synonyms;
-		}
-
-		public void setSynonyms(String synonyms)
-		{
-			this.synonyms = synonyms;
-		}
-
-		public String getDefinition()
-		{
-			return definition;
-		}
-
-		public void setDefinition(String definition)
-		{
-			this.definition = definition;
-		}
-
-		public String getExampleQuestion()
-		{
-			return exampleQuestion;
-		}
-
-		public void setExampleQuestion(String exampleQuestion)
-		{
-			this.exampleQuestion = exampleQuestion;
-		}
-
-		public String getExampleSql()
-		{
-			return exampleSql;
-		}
-
-		public void setExampleSql(String exampleSql)
-		{
-			this.exampleSql = exampleSql;
-		}
-	}
-
-	public static class AiFileDraftForm
-	{
-		private String dtbsSourceId;
-
-		private String providerId;
-
-		private String tableName;
-
-		private List<FileColumn> columns;
-
-		public AiFileDraftForm()
-		{
-			super();
-		}
-
-		public String getDtbsSourceId()
-		{
-			return dtbsSourceId;
-		}
-
-		public void setDtbsSourceId(String dtbsSourceId)
-		{
-			this.dtbsSourceId = dtbsSourceId;
-		}
-
-		public String getProviderId()
-		{
-			return providerId;
-		}
-
-		public void setProviderId(String providerId)
-		{
-			this.providerId = providerId;
-		}
-
-		public String getTableName()
-		{
-			return tableName;
-		}
-
-		public void setTableName(String tableName)
-		{
-			this.tableName = tableName;
-		}
-
-		public List<FileColumn> getColumns()
-		{
-			return columns;
-		}
-
-		public void setColumns(List<FileColumn> columns)
-		{
-			this.columns = columns;
-		}
-	}
-
-	public static class AiFileCreateForm
-	{
-		private String dtbsSourceId;
-
-		private String tableName;
-
-		private String tableNameLabel;
-
-		private String tableComment;
-
-		private List<FileColumn> columns;
-
-		private List<SemanticEntry> semantics;
-
-		public AiFileCreateForm()
-		{
-			super();
-		}
-
-		public String getDtbsSourceId()
-		{
-			return dtbsSourceId;
-		}
-
-		public void setDtbsSourceId(String dtbsSourceId)
-		{
-			this.dtbsSourceId = dtbsSourceId;
-		}
-
-		public String getTableName()
-		{
-			return tableName;
-		}
-
-		public void setTableName(String tableName)
-		{
-			this.tableName = tableName;
-		}
-
-		public String getTableNameLabel()
-		{
-			return tableNameLabel;
-		}
-
-		public void setTableNameLabel(String tableNameLabel)
-		{
-			this.tableNameLabel = tableNameLabel;
-		}
-
-		public String getTableComment()
-		{
-			return tableComment;
-		}
-
-		public void setTableComment(String tableComment)
-		{
-			this.tableComment = tableComment;
-		}
-
-		public List<FileColumn> getColumns()
-		{
-			return columns;
-		}
-
-		public void setColumns(List<FileColumn> columns)
-		{
-			this.columns = columns;
-		}
-
-		public List<SemanticEntry> getSemantics()
-		{
-			return semantics;
-		}
-
-		public void setSemantics(List<SemanticEntry> semantics)
-		{
-			this.semantics = semantics;
-		}
-	}
 }

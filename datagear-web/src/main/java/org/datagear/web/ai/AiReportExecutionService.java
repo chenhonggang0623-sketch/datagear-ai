@@ -32,6 +32,10 @@ import org.datagear.management.service.PermissionDeniedException;
 import org.datagear.management.service.UserService;
 import org.datagear.util.IDUtil;
 import org.datagear.util.StringUtil;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 定时报表执行服务。
@@ -44,6 +48,8 @@ import org.datagear.util.StringUtil;
  */
 public class AiReportExecutionService
 {
+	private static final Logger LOGGER = LoggerFactory.getLogger(AiReportExecutionService.class);
+
 	/** 单个通道最大投递次数 */
 	public static final int MAX_DELIVERY_ATTEMPTS = 2;
 
@@ -60,9 +66,21 @@ public class AiReportExecutionService
 
 	private List<ReportDeliveryChannel> deliveryChannels = new ArrayList<ReportDeliveryChannel>();
 
+	private PlatformTransactionManager transactionManager;
+
 	public AiReportExecutionService()
 	{
 		super();
+	}
+
+	public PlatformTransactionManager getTransactionManager()
+	{
+		return transactionManager;
+	}
+
+	public void setTransactionManager(PlatformTransactionManager transactionManager)
+	{
+		this.transactionManager = transactionManager;
 	}
 
 	public AiReportTaskService getReportTaskService()
@@ -195,15 +213,43 @@ public class AiReportExecutionService
 
 		try
 		{
-			this.historyService.update(history);
-			this.reportTaskService.updateLastResult(taskId, endTime, message);
+			persistResult(history, taskId, endTime, message);
 		}
 		catch (Exception e)
 		{
-			// 记录失败不影响执行结果返回
+			LOGGER.warn("记录报表执行结果失败，taskId=" + taskId, e);
 		}
 
 		return success;
+	}
+
+	/**
+	 * 保存执行历史与任务最近结果。
+	 * <p>
+	 * 两条写入必须同成同败，否则任务可能停在“执行中”或历史与任务状态不一致。
+	 * </p>
+	 *
+	 * @param history
+	 * @param taskId
+	 * @param endTime
+	 * @param message
+	 */
+	protected void persistResult(final AiReportTaskHistoryEntity history, final String taskId, final Date endTime,
+			final String message)
+	{
+		if (this.transactionManager == null)
+		{
+			this.historyService.update(history);
+			this.reportTaskService.updateLastResult(taskId, endTime, message);
+
+			return;
+		}
+
+		new TransactionTemplate(this.transactionManager).executeWithoutResult(status ->
+		{
+			this.historyService.update(history);
+			this.reportTaskService.updateLastResult(taskId, endTime, message);
+		});
 	}
 
 	/**

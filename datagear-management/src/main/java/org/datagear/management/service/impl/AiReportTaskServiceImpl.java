@@ -24,7 +24,9 @@ import java.util.Map;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.datagear.management.domain.AiReportTaskEntity;
 import org.datagear.management.service.AiReportTaskService;
+import org.datagear.management.util.PagingQuery;
 import org.datagear.management.util.dialect.MbSqlDialect;
+import org.datagear.util.query.PagingData;
 import org.mybatis.spring.SqlSessionTemplate;
 
 /**
@@ -60,6 +62,17 @@ public class AiReportTaskServiceImpl extends AbstractMybatisEntityService<String
 		params.put("enabled", "true");
 
 		return query("query", params);
+	}
+
+	@Override
+	public PagingData<AiReportTaskEntity> pagingQueryByUser(String createUserId, PagingQuery pagingQuery)
+	{
+		Map<String, Object> params = buildParamMap();
+
+		if (createUserId != null)
+			params.put("createUserId", createUserId);
+
+		return pagingQuery(pagingQuery, params, false);
 	}
 
 	@Override

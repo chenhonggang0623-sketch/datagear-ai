@@ -133,5 +133,8 @@
 		<if test="dashboardId != null">
 		AND ${_iq_}dashboardId${_iq_} = #{dashboardId, jdbcType=VARCHAR}
 		</if>
+		<if test="createUserId != null">
+		AND ${_iq_}createUserId${_iq_} = #{createUserId, jdbcType=VARCHAR}
+		</if>
 	</sql>
 </mapper>

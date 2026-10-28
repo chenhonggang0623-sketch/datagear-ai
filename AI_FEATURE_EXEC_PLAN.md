@@ -977,7 +977,7 @@ mvn -DskipTests install
 | `ai.chat.execTimeoutSeconds` | 30 |
 | `ai.chat.maxTurns` | 20 |
 | `ai.chat.maxConcurrent` | 1 |
-| `ai.chat.sampleRows` | 20 |
+| `ai.chat.queueCapacity` | 100 || `ai.chat.sampleRows` | 20 |
 | `ai.chat.maxValueLength` | 500 |
 | provider.`dailyTokenQuota` | 0 表示不限制；用户级覆盖见 `DATAGEAR_AI_USER_QUOTA` |
 | `ai.cleanup.sessionDays` | 90 |
@@ -991,3 +991,47 @@ mvn -DskipTests install
 - Anthropic 原生协议适配器
 - 7B 级弱模型适配
 - function calling 自动探查模式
+
+## P19 稳定性与分发加固（2026-10-28）
+
+目标：面向其他用户的本地部署包，先封堵越权与拒绝服务面，再补可重复验证闭环。
+
+### 已完成
+
+- 安全：`/ai/chat/saveDataSet` 增加数据源表级权限校验；`createSqlDataSet` 内部强制只读校验，结果字段解析改用只读连接。
+- 安全：`ReadOnlySelectSqlValidator` 补充 `INTO`、`FOR UPDATE/SHARE`、`LOCK IN SHARE MODE`、危险函数（`pg_sleep`、`load_file`、`nextval` 等）；系统库前缀检查改为保留引号标识符并兼容 `"…"`、`` `…` ``、`[…]` 写法。
+- 安全：列统计与结果行共用数据源外发白名单，白名单关闭时不再发送 min/max 等真实取值。
+- 安全：定时报表任务的分页、编辑、删除、启停、立即执行、历史查询均增加归属校验（非管理员仅限本人任务）。
+- 稳定性：SSE 增加 `onTimeout`/`onError` 回调，超时或断开时取消执行中的任务；`complete()` 放入 `finally`；`sendEvent` 兼容连接已结束的异常。
+- 稳定性：助手消息落库、Token 记账、会话 touch、任务调度失败不再静默吞掉，统一记录日志；调度失败向界面返回明确错误。
+- 稳定性：Token 用量改为原子累加，首次写入冲突时回退为累加，避免并发丢更新。
+- 稳定性：分析线程池改为有界队列，容量与并发数可配置（`ai.chat.maxConcurrent`、`ai.chat.queueCapacity`），队列满时返回“AI服务繁忙”。
+- 稳定性：新增用户级并发限制（`AiUserConcurrencyLimiter`），同一用户的配额检查与执行串行化。
+- 交付：版本号升至 `6.2.0`，AI 表结构移入独立版本块，建表语句带 `/*silent*/`，支持从已手工建表的 6.1.0 实例平滑升级。
+- 交付：新增 `.github/workflows/ci.yml`，以 MySQL 8 服务跑完整单元测试。
+- 依赖：`commons-fileupload` 1.4 → 1.5（CVE-2023-24998），`mysql-connector-java` 8.0.28 → 8.0.33。
+- 稳定性：看板保存解析字段时限制 `resultFetchSize=1`，不再把整个结果集读入内存。
+- 稳定性：报表执行历史与任务最近结果改为同一事务提交（`TransactionTemplate`），失败时记录日志。
+- 测试：新增 `DtbsSourceAiSqlExecutorMySQLTest`，在真实 MySQL 上验证只读执行、行数截断、写语句拒绝与系统库拒绝（实例不可用时自动跳过）。
+- 测试：新增 `DtbsSourceAiSqlExecutorPostgreSQLTest`，在真实 PostgreSQL 16 上覆盖同一组断言；CI 同时启动 MySQL 8 与 PostgreSQL 16 服务。
+- 测试：全量 `mvn test` 在 MySQL 8 与 PostgreSQL 16 同时可用时通过，无跳过用例。
+
+### 验证
+
+- `mvn -DskipTests package` 通过，产出 `datagear-6.2.0` 分发包。
+- `datagear-ai` 单元测试 79 项通过；新增只读校验用例 3 组（引号系统库、`INTO`/加锁、危险函数）。
+- `AiUserConcurrencyLimiterTest` 4 项通过。
+- 全新 `DATAGEAR_HOME` 启动冒烟：`Started DataGearApplication`，`6.2.0` DDL 块无静默错误，AI 表全部执行。
+- 全量单元测试（`mvn test`）在 MySQL 8（`utf8mb3`）实例上通过，11 个模块全部 SUCCESS。
+- `DtbsSourceAiSqlExecutorMySQLTest` 4 项在真实 MySQL 上通过。
+- MySQL 作为系统库的尝试结论：不可行，`datagear.sql` 含 Derby 专用 `CREATE FUNCTION ... STYLE JAVA`，且 MySQL 8 默认 `utf8mb4` 下上游 `DATAGEAR_DATA_SET_HTTP` 超出 65535 行宽。系统库维持 Derby，MySQL/PostgreSQL 仅作为数据源。
+
+- 结构：`AiController` 内嵌的 18 个表单类提取到 `AiForms`（同包，静态导入），控制器由 2874 行降到 1830 行，URL 映射未变。
+- 测试：全量 `mvn test` 在 MySQL 8 上通过，11 个模块 SUCCESS，`datagear-web` 31 项（含 MySQL 执行器 4 项）。
+
+### 未完成
+
+- PostgreSQL 作为数据源已由 `DtbsSourceAiSqlExecutorPostgreSQLTest` 覆盖；系统库同理仅 Derby。
+- `AiReportController` 拆分（报表任务/通知/用量）与 `Ai*ServiceImpl`/Mapper 同构样板抽取，留待结构重构；当前发布前不做，避免改动请求映射。
+- 定时任务多实例重复调度未引入分布式锁（当前文档声明单实例部署）。
+- `ChatAnalysisService.analyze()` 仍为 128 行多职责方法，未拆分。

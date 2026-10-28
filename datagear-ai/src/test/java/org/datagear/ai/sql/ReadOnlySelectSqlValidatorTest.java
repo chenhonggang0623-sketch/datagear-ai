@@ -115,6 +115,32 @@ public class ReadOnlySelectSqlValidatorTest
 	}
 
 	@Test
+	public void testQuotedSystemSchema()
+	{
+		assertInvalid("SELECT * FROM \"information_schema\".\"tables\"");
+		assertInvalid("SELECT * FROM `mysql`.`user`");
+		assertInvalid("SELECT * FROM [sys].[objects]");
+	}
+
+	@Test
+	public void testSelectIntoAndLocking()
+	{
+		assertInvalid("SELECT * INTO t_copy FROM t_order");
+		assertInvalid("SELECT * FROM t_order FOR UPDATE");
+		assertInvalid("SELECT * FROM t_order FOR SHARE");
+		assertInvalid("SELECT * FROM t_order LOCK IN SHARE MODE");
+	}
+
+	@Test
+	public void testDangerousFunction()
+	{
+		assertInvalid("SELECT pg_sleep(10)");
+		assertInvalid("SELECT load_file('/etc/passwd')");
+		assertInvalid("SELECT nextval('seq_order')");
+		assertInvalid("SELECT pg_catalog.pg_read_file('/etc/passwd')");
+	}
+
+	@Test
 	public void testEmpty()
 	{
 		SqlValidation validation = this.validator.validate("  ", PROFILE);

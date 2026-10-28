@@ -23,8 +23,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
@@ -187,7 +189,7 @@ import org.datagear.web.ai.AiUsageService;
 import org.datagear.web.ai.InAppReportDeliveryChannel;
 import org.datagear.web.ai.AiDashboardSaveService;
 import org.datagear.web.ai.AiEvalRunner;
-import org.datagear.web.ai.DtbsChartPluginProvider;
+import org.datagear.web.ai.AiUserConcurrencyLimiter;import org.datagear.web.ai.DtbsChartPluginProvider;
 import org.datagear.web.ai.DtbsSourceAiSqlExecutor;
 import org.datagear.web.ai.DtbsSourceSchemaProvider;
 import org.datagear.web.ai.DtbsSourceSemanticProvider;
@@ -867,6 +869,8 @@ public class CoreConfigSupport implements ApplicationListener<ContextRefreshedEv
 		bean.setDashboardWidgetEntityService(this.htmlTplDashboardWidgetEntityService());
 		bean.setUserService(this.userService());
 		bean.setDeliveryChannels(java.util.Arrays.asList(this.aiInAppReportDeliveryChannel()));
+		bean.setTransactionManager(
+				new org.springframework.jdbc.datasource.DataSourceTransactionManager(this.dataSourceConfig.dataSource()));
 
 		return bean;
 	}
@@ -927,7 +931,20 @@ public class CoreConfigSupport implements ApplicationListener<ContextRefreshedEv
 	@Bean(destroyMethod = "shutdown")
 	public ExecutorService aiChatExecutor()
 	{
-		return Executors.newFixedThreadPool(4);
+		AiChatSettings settings = aiChatSettings();
+
+		int concurrency = Math.max(1, settings.getMaxConcurrent());
+		int queueCapacity = Math.max(1, settings.getQueueCapacity());
+
+		// 有界队列 + 拒绝策略：排队超限时明确拒绝，避免无界堆积拖垮进程
+		return new ThreadPoolExecutor(concurrency, concurrency, 60L, TimeUnit.SECONDS,
+				new ArrayBlockingQueue<Runnable>(queueCapacity), new ThreadPoolExecutor.AbortPolicy());
+	}
+
+	@Bean
+	public AiUserConcurrencyLimiter aiUserConcurrencyLimiter()
+	{
+		return new AiUserConcurrencyLimiter(aiChatSettings().getMaxConcurrent());
 	}
 
 	@Bean
@@ -939,6 +956,7 @@ public class CoreConfigSupport implements ApplicationListener<ContextRefreshedEv
 		bean.setExecTimeoutSeconds(environmentInt("ai.chat.execTimeoutSeconds", bean.getExecTimeoutSeconds()));
 		bean.setMaxTurns(environmentInt("ai.chat.maxTurns", bean.getMaxTurns()));
 		bean.setMaxConcurrent(environmentInt("ai.chat.maxConcurrent", bean.getMaxConcurrent()));
+		bean.setQueueCapacity(environmentInt("ai.chat.queueCapacity", bean.getQueueCapacity()));
 		bean.setSampleRows(environmentInt("ai.chat.sampleRows", bean.getSampleRows()));
 		bean.setMaxValueLength(environmentInt("ai.chat.maxValueLength", bean.getMaxValueLength()));
 
