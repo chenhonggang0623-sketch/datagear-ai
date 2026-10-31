@@ -118,6 +118,20 @@ public class DtbsSourceAiSqlExecutorMySQLTest
 	}
 
 	@Test
+	public void testSelectWithCte() throws Exception
+	{
+		assumeAvailable();
+
+		DtbsSourceAiSqlExecutor executor = buildExecutor();
+
+		SqlExecutionResult result = executor.execute("user-1", SCHEMA_ID,
+				"WITH X AS (SELECT ID, NAME FROM " + TABLE + ") SELECT ID, NAME FROM X ORDER BY ID", 100, 30);
+
+		assertTrue(result.getError(), result.isSuccess());
+		assertEquals(3, result.getRowCount());
+	}
+
+	@Test
 	public void testTruncated() throws Exception
 	{
 		assumeAvailable();
@@ -183,7 +197,7 @@ public class DtbsSourceAiSqlExecutorMySQLTest
 				new DtbsSourceSqlPermissionValidator(allowAll, allowAll, allowAll), null)
 		{
 			@Override
-			protected DtbsSource getDtbsSource(String schemaId)
+			protected DtbsSource getDtbsSource(String userId, String schemaId)
 			{
 				return (SCHEMA_ID.equals(schemaId) ? dtbsSource : null);
 			}

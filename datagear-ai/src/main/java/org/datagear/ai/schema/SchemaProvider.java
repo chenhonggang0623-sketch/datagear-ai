@@ -18,6 +18,7 @@
 package org.datagear.ai.schema;
 
 import java.util.List;
+import java.util.Map;
 
 import org.datagear.meta.SimpleTable;
 import org.datagear.meta.Table;
@@ -52,6 +53,40 @@ public interface SchemaProvider
 	 * @return 表不存在时返回{@code null}
 	 */
 	Table getTable(String schemaId, String tableName);
+
+	/**
+	 * 批量获取表的列匹配文本（列名、列注释），供大表规模下的表召回使用。
+	 * <p>
+	 * 默认不提供，实现方应复用一次数据库连接并利用缓存。
+	 * </p>
+	 *
+	 * @param schemaId
+	 *            数据源ID
+	 * @param tableNames
+	 *            表名
+	 * @return 表名 - 文本，无内容时返回{@code null}
+	 */
+	default Map<String, String> getTableTexts(String schemaId, List<String> tableNames)
+	{
+		return null;
+	}
+
+	/**
+	 * 批量获取表的列提示文本（每列为“列名 注释”）。
+	 * <p>
+	 * 默认不提供，实现方应复用一次数据库连接并利用缓存。
+	 * </p>
+	 *
+	 * @param schemaId
+	 *            数据源ID
+	 * @param tableNames
+	 *            表名
+	 * @return 表名 - 列文本列表，无内容时返回{@code null}
+	 */
+	default Map<String, List<String>> getTableColumnTexts(String schemaId, List<String> tableNames)
+	{
+		return null;
+	}
 
 	/**
 	 * 获取数据源对应的数据库方言名称，比如：{@code mysql}、{@code postgresql}。

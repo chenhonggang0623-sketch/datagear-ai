@@ -78,10 +78,13 @@ public class AiEvalRunnerTest
 	{
 		AiEvalRunner runner = new AiEvalRunner();
 
-		assertTrue(runner.meetsThresholds(20, 20, 19, 18, 17));
-		assertFalse(runner.meetsThresholds(20, 19, 19, 18, 17));
-		assertFalse(runner.meetsThresholds(20, 20, 17, 18, 17));
-		assertFalse(runner.meetsThresholds(20, 20, 19, 16, 17));
-		assertFalse(runner.meetsThresholds(0, 0, 0, 0, 0));
+		assertTrue(runner.meetsThresholds(20, 20, 19, 18, 17, 17));
+		assertFalse(runner.meetsThresholds(20, 19, 19, 18, 17, 17));
+		assertFalse(runner.meetsThresholds(20, 20, 17, 18, 17, 17));
+		assertFalse(runner.meetsThresholds(20, 20, 19, 16, 17, 17));
+		assertFalse(runner.meetsThresholds(20, 20, 19, 18, 17, 15));
+		assertTrue(runner.meetsThresholds(20, 20, 19, 18, 17, 17, 10, 10, 9));
+		assertFalse(runner.meetsThresholds(20, 20, 19, 18, 17, 17, 10, 9, 9));
+		assertFalse(runner.meetsThresholds(0, 0, 0, 0, 0, 0));
 	}
 }

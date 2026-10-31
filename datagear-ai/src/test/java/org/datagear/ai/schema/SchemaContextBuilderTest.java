@@ -95,6 +95,8 @@ public class SchemaContextBuilderTest
 		nameStat.setRowCount(100);
 		nameStat.setNonNullCount(80);
 		nameStat.setDistinctCount(7);
+		nameStat.addSampleValue("华东");
+		nameStat.addSampleValue("华北");
 
 		java.util.Map<String, java.util.List<ColumnStatistics>> statistics = new java.util.HashMap<String, java.util.List<ColumnStatistics>>();
 		statistics.put("t_order", Arrays.asList(idStat, nameStat));
@@ -104,6 +106,77 @@ public class SchemaContextBuilderTest
 		assertTrue(context.contains("统计信息（非原始数据）"));
 		assertTrue(context.contains("id 非空率100%，范围[1, 100]"));
 		assertTrue(context.contains("customer_name 非空率80%，去重值数量7"));
+		assertTrue(context.contains("取值[华东, 华北]"));
+	}
+
+	@Test
+	public void testBuildPrioritizesKeywordColumns()
+	{
+		SchemaContextBuilder builder = new SchemaContextBuilder();
+
+		Table table = new Table();
+		table.setName("t_order");
+		table.setColumns(new Column[] { column("id", "BIGINT", 19, 0, false, "订单ID"),
+				column("remark", "VARCHAR", 500, 0, true, "备注"),
+				column("amount", "DECIMAL", 12, 2, false, "订单金额") });
+		table.setPrimaryKey(new PrimaryKey(new String[] { "id" }));
+
+		String context = builder.build(Arrays.asList(table), null, null, Arrays.asList("金额"));
+
+		int idIndex = context.indexOf("- id ");
+		int amountIndex = context.indexOf("- amount ");
+		int remarkIndex = context.indexOf("- remark ");
+
+		assertTrue(idIndex >= 0 && amountIndex > idIndex);
+		assertTrue(remarkIndex > amountIndex);
+	}
+
+	@Test
+	public void testBuildCapsWideTableColumns()
+	{
+		SchemaContextBuilder builder = new SchemaContextBuilder();
+
+		Column[] columns = new Column[SchemaContextBuilder.MAX_COLUMNS_PER_TABLE + 10];
+
+		for (int i = 0; i < columns.length; i++)
+			columns[i] = column("c" + i, "VARCHAR", 20, 0, true, null);
+
+		Table table = new Table();
+		table.setName("t_wide");
+		table.setColumns(columns);
+
+		String context = builder.build(Arrays.asList(table));
+
+		assertTrue(context.contains("- c0 "));
+		assertTrue(context.contains("- c" + (SchemaContextBuilder.MAX_COLUMNS_PER_TABLE - 1) + " "));
+		assertTrue(!context.contains("- c" + SchemaContextBuilder.MAX_COLUMNS_PER_TABLE + " "));
+		assertTrue(context.contains("另有 10 列未展示"));
+	}
+
+	@Test
+	public void testBuildFairShareAcrossWideTables()
+	{
+		SchemaContextBuilder builder = new SchemaContextBuilder();
+
+		java.util.List<Table> tables = new java.util.ArrayList<Table>();
+
+		for (int t = 0; t < 8; t++)
+		{
+			Column[] columns = new Column[200];
+
+			for (int i = 0; i < columns.length; i++)
+				columns[i] = column("c" + i, "VARCHAR", 20, 0, true, null);
+
+			Table table = new Table();
+			table.setName("t_wide_" + t);
+			table.setColumns(columns);
+			tables.add(table);
+		}
+
+		String context = builder.build(tables);
+
+		// 600 / 8 = 75 列每表，剩余 125 列省略
+		assertTrue(context.contains("另有 125 列未展示"));
 	}
 
 	@Test(expected = IllegalArgumentException.class)

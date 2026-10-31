@@ -69,6 +69,9 @@ public class DtbsSourceController extends AbstractDtbsSourceConnTableController
 	@Autowired
 	private DtbsSourceGuardService dtbsSourceGuardService;
 
+	@Autowired(required = false)
+	private org.datagear.web.ai.AiTableTextIndex aiTableTextIndex;
+
 	public DtbsSourceController()
 	{
 		super();
@@ -92,6 +95,16 @@ public class DtbsSourceController extends AbstractDtbsSourceConnTableController
 	public void setDtbsSourceGuardService(DtbsSourceGuardService dtbsSourceGuardService)
 	{
 		this.dtbsSourceGuardService = dtbsSourceGuardService;
+	}
+
+	public org.datagear.web.ai.AiTableTextIndex getAiTableTextIndex()
+	{
+		return aiTableTextIndex;
+	}
+
+	public void setAiTableTextIndex(org.datagear.web.ai.AiTableTextIndex aiTableTextIndex)
+	{
+		this.aiTableTextIndex = aiTableTextIndex;
 	}
 
 	@RequestMapping("/add")
@@ -145,6 +158,9 @@ public class DtbsSourceController extends AbstractDtbsSourceConnTableController
 		checkSaveEntity(request, user, entity);
 		getDtbsSourceService().add(user, entity);
 
+		if (this.aiTableTextIndex != null)
+			this.aiTableTextIndex.invalidate(entity.getId());
+
 		toFormResponseData(request, entity);
 
 		return optSuccessDataResponseEntity(request, entity);
@@ -183,6 +199,9 @@ public class DtbsSourceController extends AbstractDtbsSourceConnTableController
 						|| !StringUtil.isEquals(entity.getSchemaName(), persist.getSchemaName())))
 		{
 			getDtbsSourceTableCache().invalidate(entity.getId());
+
+			if (this.aiTableTextIndex != null)
+				this.aiTableTextIndex.invalidate(entity.getId());
 		}
 
 		toFormResponseData(request, entity);
@@ -219,7 +238,12 @@ public class DtbsSourceController extends AbstractDtbsSourceConnTableController
 
 			// 清除缓存
 			if (deleted)
+			{
 				getDtbsSourceTableCache().invalidate(id);
+
+				if (this.aiTableTextIndex != null)
+					this.aiTableTextIndex.invalidate(id);
+			}
 		}
 
 		return optSuccessResponseEntity(request);

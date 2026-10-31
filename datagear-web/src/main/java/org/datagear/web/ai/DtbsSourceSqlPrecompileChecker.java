@@ -190,12 +190,22 @@ public class DtbsSourceSqlPrecompileChecker implements SqlPrecompileChecker
 	{
 		String name = "dg_ai_check_" + System.nanoTime();
 		String literal = sql.replace("\\", "\\\\").replace("'", "''");
+		boolean readOnly = false;
 
-		try (Statement st = cn.createStatement())
+		try
 		{
-			st.execute("PREPARE " + name + " FROM '" + literal + "'");
+			// Connector/J在只读连接上拒绝PREPARE，临时关闭只读；预编译本身不执行查询
+			readOnly = cn.isReadOnly();
 
-			return null;
+			if (readOnly)
+				cn.setReadOnly(false);
+
+			try (Statement st = cn.createStatement())
+			{
+				st.execute("PREPARE " + name + " FROM '" + literal + "'");
+
+				return null;
+			}
 		}
 		catch (SQLException e)
 		{
@@ -203,6 +213,18 @@ public class DtbsSourceSqlPrecompileChecker implements SqlPrecompileChecker
 		}
 		finally
 		{
+			if (readOnly)
+			{
+				try
+				{
+					cn.setReadOnly(true);
+				}
+				catch (SQLException ignore)
+				{
+					// 连接已关闭时忽略
+				}
+			}
+
 			try (Statement st = cn.createStatement())
 			{
 				st.execute("DEALLOCATE PREPARE " + name);

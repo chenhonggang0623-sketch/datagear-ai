@@ -33,9 +33,12 @@ import org.datagear.ai.schema.ColumnStatistics;
 import org.datagear.ai.schema.ExampleSelector;
 import org.datagear.ai.schema.SchemaContextBuilder;
 import org.datagear.ai.schema.SchemaProvider;
+import org.datagear.ai.schema.SchemaProviderTexts;
 import org.datagear.ai.schema.SemanticEntry;
 import org.datagear.ai.schema.SemanticProvider;
 import org.datagear.ai.schema.StatisticsProvider;
+import org.datagear.ai.schema.TableSelectionResult;
+import org.datagear.ai.schema.TextKeywords;
 import org.datagear.management.domain.AiGenRecordEntity;
 import org.datagear.management.domain.AiProviderEntity;
 import org.datagear.management.service.AiGenRecordService;
@@ -235,6 +238,29 @@ public class SqlGenerationService
 	public SqlGenerationResult generate(AiProviderEntity provider, String userId, String schemaId,
 			List<String> tableNames, String requirement)
 	{
+		return generate(provider, userId, schemaId, tableNames, requirement, true);
+	}
+
+	/**
+	 * 生成报表SQL。
+	 *
+	 * @param provider
+	 *            模型配置
+	 * @param userId
+	 *            用户ID
+	 * @param schemaId
+	 *            数据源ID
+	 * @param tableNames
+	 *            参与生成的表，为空时自动选择
+	 * @param requirement
+	 *            需求描述
+	 * @param rateLimit
+	 *            是否应用用户调用频次限制，评测等批量任务应传{@code false}
+	 * @return
+	 */
+	public SqlGenerationResult generate(AiProviderEntity provider, String userId, String schemaId,
+			List<String> tableNames, String requirement, boolean rateLimit)
+	{
 		if (provider == null)
 			return new SqlGenerationResult("未配置可用的AI模型");
 
@@ -250,18 +276,23 @@ public class SqlGenerationService
 		if (requirement.length() > MAX_REQUIREMENT_LENGTH)
 			return new SqlGenerationResult("需求描述不能超过" + MAX_REQUIREMENT_LENGTH + "个字符");
 
-		if (!StringUtil.isEmpty(userId) && !this.rateLimiter.tryAcquire(userId))
+		if (rateLimit && !StringUtil.isEmpty(userId) && !this.rateLimiter.tryAcquire(userId))
 			return new SqlGenerationResult("调用过于频繁，请稍后再试");
 
 		List<SemanticEntry> semantics = loadSemantics(schemaId);
 
+		TableSelectionResult selection;
+
 		if (tableNames.isEmpty())
 		{
-			tableNames = autoSelectTables(provider, schemaId, requirement, semantics);
+			selection = autoSelectTablesWithTrace(provider, schemaId, requirement, semantics);
+			tableNames = selection.getSelectedTables();
 
 			if (tableNames.isEmpty())
 				return new SqlGenerationResult("未能在数据源中找到与需求相关的表，请补充需求描述");
 		}
+		else
+			selection = new TableSelectionResult(tableNames, tableNames);
 
 		long startTime = System.currentTimeMillis();
 
@@ -280,7 +311,7 @@ public class SqlGenerationService
 		String dialectName = this.schemaContextBuilder.normalizeDialect(this.schemaProvider.getDialect(schemaId));
 
 		String schemaContext = this.schemaContextBuilder.build(tables, buildStatistics(provider, schemaId, tables),
-				semantics);
+				semantics, TextKeywords.extract(requirement));
 
 		String systemPrompt = buildSystemPrompt(dialectName);
 
@@ -326,8 +357,14 @@ public class SqlGenerationService
 			String precompileError = (this.precompileChecker == null ? null : this.precompileChecker.check(schemaId, sql));
 
 			if (precompileError == null)
-				return saveSuccess(provider, userId, schemaId, requirement, schemaContext, dialectName, sql,
-						startTime);
+			{
+				SqlGenerationResult success = saveSuccess(provider, userId, schemaId, requirement, schemaContext,
+						dialectName, sql, startTime);
+				success.setCandidateTables(selection.getCandidateTables());
+				success.setSelectedTables(selection.getSelectedTables());
+
+				return success;
+			}
 
 			lastError = precompileError;
 		}
@@ -347,6 +384,12 @@ public class SqlGenerationService
 	protected List<String> autoSelectTables(AiProviderEntity provider, String schemaId, String requirement,
 			List<SemanticEntry> semantics)
 	{
+		return autoSelectTablesWithTrace(provider, schemaId, requirement, semantics).getSelectedTables();
+	}
+
+	protected TableSelectionResult autoSelectTablesWithTrace(AiProviderEntity provider, String schemaId,
+			String requirement, List<SemanticEntry> semantics)
+	{
 		List<SimpleTable> tables;
 
 		try
@@ -355,16 +398,17 @@ public class SqlGenerationService
 		}
 		catch (Exception e)
 		{
-			return new ArrayList<String>();
+			return new TableSelectionResult();
 		}
 
 		if (tables == null || tables.isEmpty())
-			return new ArrayList<String>();
+			return new TableSelectionResult();
 
 		this.tableSelector.setAiClient(this.aiClient);
 		this.tableSelector.setPromptResources(this.promptResources);
 
-		return this.tableSelector.select(provider, tables, requirement, semantics);
+		return this.tableSelector.selectWithTrace(provider, tables, requirement, semantics,
+				SchemaProviderTexts.provider(this.schemaProvider, schemaId), schemaId);
 	}
 
 	/**

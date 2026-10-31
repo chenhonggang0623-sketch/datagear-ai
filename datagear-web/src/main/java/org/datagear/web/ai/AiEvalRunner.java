@@ -24,13 +24,16 @@ import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.Statement;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.datagear.ai.chat.ChatAnalysisRequest;
 import org.datagear.ai.chat.ChatAnalysisResult;
@@ -81,6 +84,15 @@ public class AiEvalRunner implements CommandLineRunner
 	/** 默认阈值：期望字段命中率 */
 	public static final int DEFAULT_FIELDS_HIT_THRESHOLD = 80;
 
+	/** 默认阈值：有结果数据率 */
+	public static final int DEFAULT_ROWS_HIT_THRESHOLD = 80;
+
+	/** 默认阈值：候选表召回率 */
+	public static final int DEFAULT_RECALL40_THRESHOLD = 95;
+
+	/** 默认阈值：选中表召回率 */
+	public static final int DEFAULT_RECALL8_THRESHOLD = 85;
+
 	/** 失败归类 */
 	public static final String CATEGORY_PASS = "通过";
 
@@ -92,9 +104,18 @@ public class AiEvalRunner implements CommandLineRunner
 
 	public static final String CATEGORY_TABLES = "表未命中";
 
+	public static final String CATEGORY_RECALL = "召回失败";
+
+	public static final String CATEGORY_SELECT = "选表失败";
+
 	public static final String CATEGORY_FIELDS = "字段未命中";
 
+	public static final String CATEGORY_ROWS = "无结果数据";
+
 	public static final String CATEGORY_ANSWER = "结论为空";
+
+	/** 外部限流，不计入产品指标 */
+	public static final String CATEGORY_RATE_LIMIT = "环境限流";
 
 	private SqlGenerationService sqlGenerationService;
 
@@ -117,6 +138,12 @@ public class AiEvalRunner implements CommandLineRunner
 	private int tablesHitThreshold = DEFAULT_TABLES_HIT_THRESHOLD;
 
 	private int fieldsHitThreshold = DEFAULT_FIELDS_HIT_THRESHOLD;
+
+	private int rowsHitThreshold = DEFAULT_ROWS_HIT_THRESHOLD;
+
+	private int recall40Threshold = DEFAULT_RECALL40_THRESHOLD;
+
+	private int recall8Threshold = DEFAULT_RECALL8_THRESHOLD;
 
 	/** 用例间隔毫秒数，用于避让调用频次限制 */
 	private long intervalMs = 12500L;
@@ -194,7 +221,20 @@ public class AiEvalRunner implements CommandLineRunner
 			}
 		}
 
-		writeReport(provider, results);
+		boolean passed;
+
+		try
+		{
+			writeReport(provider, results);
+			passed = true;
+		}
+		catch (IllegalStateException e)
+		{
+			passed = false;
+		}
+
+		// 评测是一次性任务：报告写完后必须退出，否则Spring容器与内嵌服务器会一直挂住进程
+		System.exit(passed ? 0 : 1);
 	}
 
 	@SuppressWarnings("unchecked")
@@ -260,6 +300,9 @@ public class AiEvalRunner implements CommandLineRunner
 		this.executableThreshold = asInt(thresholds.get("executable"), this.executableThreshold);
 		this.tablesHitThreshold = asInt(thresholds.get("tablesHit"), this.tablesHitThreshold);
 		this.fieldsHitThreshold = asInt(thresholds.get("fieldsHit"), this.fieldsHitThreshold);
+		this.rowsHitThreshold = asInt(thresholds.get("rows"), this.rowsHitThreshold);
+		this.recall40Threshold = asInt(thresholds.get("recall40"), this.recall40Threshold);
+		this.recall8Threshold = asInt(thresholds.get("recall8"), this.recall8Threshold);
 	}
 
 	protected int asInt(Object value, int defaultValue)
@@ -315,6 +358,13 @@ public class AiEvalRunner implements CommandLineRunner
 	 */
 	protected String evalUserId(EvalCase evalCase)
 	{
+		// 以数据源创建者身份执行，保证数据权限校验与真实使用一致
+		DtbsSource dtbsSource = this.dtbsSourceService.getById(evalCase.dtbsSourceId);
+
+		if (dtbsSource != null && dtbsSource.getCreateUser() != null
+				&& !StringUtil.isEmpty(dtbsSource.getCreateUser().getId()))
+			return dtbsSource.getCreateUser().getId();
+
 		return "eval-" + (evalCase.name == null ? "" : Integer.toHexString(evalCase.name.hashCode()));
 	}
 
@@ -374,6 +424,7 @@ public class AiEvalRunner implements CommandLineRunner
 		result.valid = !StringUtil.isEmpty(result.sql);
 		result.answerOk = !StringUtil.isEmpty(analysis.getAnswer());
 		result.executable = (analysis.getExecution() != null && analysis.getExecution().isSuccess());
+		result.rowsOk = (result.executable && analysis.getExecution().getRowCount() > 0);
 
 		if (StringUtil.isEmpty(result.sql))
 		{
@@ -403,7 +454,7 @@ public class AiEvalRunner implements CommandLineRunner
 		try
 		{
 			generation = this.sqlGenerationService.generate(provider, evalUserId(evalCase), evalCase.dtbsSourceId,
-					null, evalCase.requirement);
+					null, evalCase.requirement, false);
 		}
 		catch (Exception e)
 		{
@@ -422,7 +473,17 @@ public class AiEvalRunner implements CommandLineRunner
 			return result;
 		}
 
-		result.executable = tryExecute(evalCase.dtbsSourceId, result.sql);
+		result.hasRecall = true;
+		result.recall40 = containsAllTables(generation.getCandidateTables(), evalCase.expectTables);
+		result.recall8 = containsAllTables(generation.getSelectedTables(), evalCase.expectTables);
+
+		ExecuteInfo execution = tryExecute(evalCase.dtbsSourceId, result.sql);
+
+		result.executable = execution.success;
+		result.rowsOk = execution.rowCount > 0;
+
+		if (!execution.success)
+			result.error = execution.error;
 
 		String lowerSql = result.sql.toLowerCase(Locale.ROOT);
 
@@ -449,34 +510,81 @@ public class AiEvalRunner implements CommandLineRunner
 		return true;
 	}
 
-	protected boolean tryExecute(String dtbsSourceId, String sql)
+	/**
+	 * 期望表是否全部包含在给定表名集合中（大小写不敏感）。
+	 */
+	protected boolean containsAllTables(List<String> tables, List<String> expected)
+	{
+		if (expected == null || expected.isEmpty())
+			return true;
+
+		if (tables == null)
+			return false;
+
+		Set<String> lowerTables = new HashSet<String>();
+
+		for (String table : tables)
+		{
+			if (table != null)
+				lowerTables.add(table.toLowerCase(Locale.ROOT));
+		}
+
+		for (String item : expected)
+		{
+			if (item == null)
+				continue;
+
+			if (!lowerTables.contains(item.toLowerCase(Locale.ROOT)))
+				return false;
+		}
+
+		return true;
+	}
+
+	protected ExecuteInfo tryExecute(String dtbsSourceId, String sql)
 	{
 		Connection cn = null;
+
+		ExecuteInfo info = new ExecuteInfo();
 
 		try
 		{
 			DtbsSource dtbsSource = this.dtbsSourceService.getById(dtbsSourceId);
 
 			if (dtbsSource == null)
-				return false;
+			{
+				info.error = "数据源不存在";
+				return info;
+			}
 
 			cn = this.connectionSupport.getDtbsSourceConnection(this.connectionSource, dtbsSource);
 
 			try (Statement st = cn.createStatement())
 			{
-				st.setMaxRows(1);
+				st.setMaxRows(2);
 
 				try (ResultSet rs = st.executeQuery(sql))
 				{
-					rs.next();
+					ResultSetMetaData meta = rs.getMetaData();
+					info.columns = meta.getColumnCount();
+
+					int rows = 0;
+					while (rs.next())
+						rows++;
+
+					info.rowCount = rows;
 				}
 			}
 
-			return true;
+			info.success = true;
+
+			return info;
 		}
 		catch (Exception e)
 		{
-			return false;
+			info.error = e.getMessage();
+
+			return info;
 		}
 		finally
 		{
@@ -493,6 +601,22 @@ public class AiEvalRunner implements CommandLineRunner
 		}
 	}
 
+	/** SQL执行检查结果 */
+	protected static class ExecuteInfo
+	{
+		/** 是否执行成功 */
+		boolean success;
+
+		/** 返回行数（最多探测2行） */
+		int rowCount;
+
+		/** 结果列数 */
+		int columns;
+
+		/** 失败信息 */
+		String error;
+	}
+
 	protected void writeReport(AiProviderEntity provider, List<CaseResult> results) throws Exception
 	{
 		File dir = new File(EVAL_REPORT_DIR);
@@ -501,13 +625,18 @@ public class AiEvalRunner implements CommandLineRunner
 		String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
 		File reportFile = new File(dir, "eval-" + stamp + ".md");
 
-		int valid = 0, executable = 0, tablesHit = 0, fieldsHit = 0, answerOk = 0, chatTotal = 0;
+		int valid = 0, executable = 0, tablesHit = 0, fieldsHit = 0, rowsOk = 0, answerOk = 0, chatTotal = 0;
+		int recallTotal = 0, recall40Hit = 0, recall8Hit = 0;
+		int rateLimited = 0;
 		long totalCost = 0;
 
 		Map<String, List<CaseResult>> byDialect = new java.util.LinkedHashMap<String, List<CaseResult>>();
 
 		for (CaseResult result : results)
 		{
+			if (isRateLimited(result.error))
+				rateLimited++;
+
 			if (result.valid)
 				valid++;
 			if (result.executable)
@@ -516,6 +645,18 @@ public class AiEvalRunner implements CommandLineRunner
 				tablesHit++;
 			if (result.fieldsHit)
 				fieldsHit++;
+			if (result.rowsOk)
+				rowsOk++;
+
+			if (result.hasRecall)
+			{
+				recallTotal++;
+
+				if (result.recall40)
+					recall40Hit++;
+				if (result.recall8)
+					recall8Hit++;
+			}
 
 			if (result.evalCase.chat)
 			{
@@ -532,17 +673,32 @@ public class AiEvalRunner implements CommandLineRunner
 		}
 
 		int total = results.size();
-		boolean thresholdPassed = meetsThresholds(total, valid, executable, tablesHit, fieldsHit);
+		int effectiveTotal = Math.max(total - rateLimited, 0);
+		boolean thresholdPassed = meetsThresholds(effectiveTotal, valid, executable, tablesHit, fieldsHit, rowsOk,
+				recallTotal, recall40Hit, recall8Hit);
 
 		StringBuilder sb = new StringBuilder();
 		sb.append("# AI生成评测报告\n\n");
 		sb.append("- 时间：").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date())).append("\n");
 		sb.append("- 模型：").append(provider.getName()).append(" / ").append(provider.getModel()).append("\n");
 		sb.append("- 用例数：").append(total).append("\n");
-		sb.append("- 只读校验通过：").append(valid).append(" (").append(percent(valid, total)).append(")\n");
-		sb.append("- 可执行：").append(executable).append(" (").append(percent(executable, total)).append(")\n");
-		sb.append("- 期望表命中：").append(tablesHit).append(" (").append(percent(tablesHit, total)).append(")\n");
-		sb.append("- 期望字段命中：").append(fieldsHit).append(" (").append(percent(fieldsHit, total)).append(")\n");
+
+		if (rateLimited > 0)
+			sb.append("- 环境限流（不计入指标）：").append(rateLimited).append("\n");
+
+		sb.append("- 只读校验通过：").append(valid).append(" (").append(percent(valid, effectiveTotal)).append(")\n");
+		sb.append("- 可执行：").append(executable).append(" (").append(percent(executable, effectiveTotal)).append(")\n");
+		sb.append("- 期望表命中：").append(tablesHit).append(" (").append(percent(tablesHit, effectiveTotal)).append(")\n");
+		sb.append("- 期望字段命中：").append(fieldsHit).append(" (").append(percent(fieldsHit, effectiveTotal)).append(")\n");
+		sb.append("- 有结果数据：").append(rowsOk).append(" (").append(percent(rowsOk, effectiveTotal)).append(")\n");
+
+		if (recallTotal > 0)
+		{
+			sb.append("- 候选表召回：").append(recall40Hit).append("/").append(recallTotal).append(" (")
+					.append(percent(recall40Hit, recallTotal)).append(")\n");
+			sb.append("- 选中表召回：").append(recall8Hit).append("/").append(recallTotal).append(" (")
+					.append(percent(recall8Hit, recallTotal)).append(")\n");
+		}
 
 		if (chatTotal > 0)
 			sb.append("- 工作台结论非空：").append(answerOk).append("/").append(chatTotal).append(" (")
@@ -554,21 +710,28 @@ public class AiEvalRunner implements CommandLineRunner
 		sb.append("## 阈值\n\n");
 		sb.append("| 指标 | 实际 | 阈值 | 结果 |\n");
 		sb.append("|---|---|---|---|\n");
-		sb.append(thresholdRow("只读校验", percent(valid, total), this.validThreshold));
-		sb.append(thresholdRow("可执行", percent(executable, total), this.executableThreshold));
-		sb.append(thresholdRow("期望表命中", percent(tablesHit, total), this.tablesHitThreshold));
-		sb.append(thresholdRow("期望字段命中", percent(fieldsHit, total), this.fieldsHitThreshold));
+		sb.append(thresholdRow("只读校验", percent(valid, effectiveTotal), this.validThreshold));
+		sb.append(thresholdRow("可执行", percent(executable, effectiveTotal), this.executableThreshold));
+		sb.append(thresholdRow("期望表命中", percent(tablesHit, effectiveTotal), this.tablesHitThreshold));
+		sb.append(thresholdRow("期望字段命中", percent(fieldsHit, effectiveTotal), this.fieldsHitThreshold));
+		sb.append(thresholdRow("有结果数据", percent(rowsOk, effectiveTotal), this.rowsHitThreshold));
+
+		if (recallTotal > 0)
+		{
+			sb.append(thresholdRow("候选表召回", percent(recall40Hit, recallTotal), this.recall40Threshold));
+			sb.append(thresholdRow("选中表召回", percent(recall8Hit, recallTotal), this.recall8Threshold));
+		}
 		sb.append("\n");
 
 		sb.append("## 按方言\n\n");
-		sb.append("| 方言 | 用例 | 校验 | 可执行 | 表命中 | 字段命中 | 结论非空 |\n");
-		sb.append("|---|---|---|---|---|---|---|\n");
+		sb.append("| 方言 | 用例 | 校验 | 可执行 | 表命中 | 字段命中 | 有结果 | 结论非空 |\n");
+		sb.append("|---|---|---|---|---|---|---|---|\n");
 
 		for (Map.Entry<String, List<CaseResult>> entry : byDialect.entrySet())
 		{
 			List<CaseResult> dialectResults = entry.getValue();
 			int dTotal = dialectResults.size();
-			int dValid = 0, dExecutable = 0, dTables = 0, dFields = 0, dAnswer = 0, dChat = 0;
+			int dValid = 0, dExecutable = 0, dTables = 0, dFields = 0, dRows = 0, dAnswer = 0, dChat = 0;
 
 			for (CaseResult result : dialectResults)
 			{
@@ -576,6 +739,8 @@ public class AiEvalRunner implements CommandLineRunner
 					dValid++;
 				if (result.executable)
 					dExecutable++;
+				if (result.rowsOk)
+					dRows++;
 				if (result.tablesHit)
 					dTables++;
 				if (result.fieldsHit)
@@ -595,12 +760,13 @@ public class AiEvalRunner implements CommandLineRunner
 			sb.append(" | ").append(percent(dExecutable, dTotal)).append("%");
 			sb.append(" | ").append(percent(dTables, dTotal)).append("%");
 			sb.append(" | ").append(percent(dFields, dTotal)).append("%");
+			sb.append(" | ").append(percent(dRows, dTotal)).append("%");
 			sb.append(" | ").append(dChat == 0 ? "-" : percent(dAnswer, dChat) + "%").append(" |\n");
 		}
 
 		sb.append("\n## 用例明细\n\n");
-		sb.append("| 用例 | 方言 | 类型 | 校验 | 可执行 | 表命中 | 字段命中 | 结论非空 | 归类 | 耗时(ms) | 备注 |\n");
-		sb.append("|---|---|---|---|---|---|---|---|---|---|---|\n");
+		sb.append("| 用例 | 方言 | 类型 | 校验 | 可执行 | 表命中 | 字段命中 | 有结果 | 召回40 | 召回8 | 结论非空 | 归类 | 耗时(ms) | 备注 |\n");
+		sb.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
 
 		for (CaseResult result : results)
 		{
@@ -611,6 +777,9 @@ public class AiEvalRunner implements CommandLineRunner
 			sb.append(" | ").append(result.executable ? "是" : "否");
 			sb.append(" | ").append(result.tablesHit ? "是" : "否");
 			sb.append(" | ").append(result.fieldsHit ? "是" : "否");
+			sb.append(" | ").append(result.rowsOk ? "是" : "否");
+			sb.append(" | ").append(result.hasRecall ? (result.recall40 ? "是" : "否") : "-");
+			sb.append(" | ").append(result.hasRecall ? (result.recall8 ? "是" : "否") : "-");
 			sb.append(" | ").append(result.evalCase.chat ? (result.answerOk ? "是" : "否") : "-");
 			sb.append(" | ").append(category(result));
 			sb.append(" | ").append(result.costMs);
@@ -640,23 +809,45 @@ public class AiEvalRunner implements CommandLineRunner
 		}
 
 		System.out.println("[eval] 报告：" + reportFile.getAbsolutePath());
-		System.out.println("[eval] 校验通过 " + valid + "/" + total + "，可执行 " + executable + "/" + total
-				+ "，表命中 " + tablesHit + "/" + total + "，字段命中 " + fieldsHit + "/" + total);
+
+		if (rateLimited > 0)
+			System.out.println("[eval] 环境限流 " + rateLimited + " 条，不计入指标");
+
+		System.out.println("[eval] 校验通过 " + valid + "/" + effectiveTotal + "，可执行 " + executable + "/"
+				+ effectiveTotal + "，表命中 " + tablesHit + "/" + effectiveTotal + "，字段命中 " + fieldsHit + "/"
+				+ effectiveTotal + "，有结果 " + rowsOk + "/" + effectiveTotal);
+
+		if (recallTotal > 0)
+			System.out.println("[eval] 候选表召回 " + recall40Hit + "/" + recallTotal + "，选中表召回 " + recall8Hit
+					+ "/" + recallTotal);
 		System.out.println("[eval] 阈值判定：" + (thresholdPassed ? "通过" : "未通过"));
 
 		if (!thresholdPassed)
 			throw new IllegalStateException("[eval] 评测未达阈值");
 	}
 
-	protected boolean meetsThresholds(int total, int valid, int executable, int tablesHit, int fieldsHit)
+	protected boolean meetsThresholds(int total, int valid, int executable, int tablesHit, int fieldsHit, int rowsOk)
+	{
+		return meetsThresholds(total, valid, executable, tablesHit, fieldsHit, rowsOk, 0, 0, 0);
+	}
+
+	protected boolean meetsThresholds(int total, int valid, int executable, int tablesHit, int fieldsHit, int rowsOk,
+			int recallTotal, int recall40Hit, int recall8Hit)
 	{
 		if (total == 0)
 			return false;
 
-		return percent(valid, total) >= this.validThreshold
+		boolean passed = percent(valid, total) >= this.validThreshold
 				&& percent(executable, total) >= this.executableThreshold
 				&& percent(tablesHit, total) >= this.tablesHitThreshold
-				&& percent(fieldsHit, total) >= this.fieldsHitThreshold;
+				&& percent(fieldsHit, total) >= this.fieldsHitThreshold
+				&& percent(rowsOk, total) >= this.rowsHitThreshold;
+
+		if (recallTotal > 0)
+			passed = passed && percent(recall40Hit, recallTotal) >= this.recall40Threshold
+					&& percent(recall8Hit, recallTotal) >= this.recall8Threshold;
+
+		return passed;
 	}
 
 	protected String thresholdRow(String name, int actual, int threshold)
@@ -673,6 +864,9 @@ public class AiEvalRunner implements CommandLineRunner
 	 */
 	protected String category(CaseResult result)
 	{
+		if (isRateLimited(result.error))
+			return CATEGORY_RATE_LIMIT;
+
 		if (result.error != null && !result.valid)
 		{
 			if (result.evalCase.chat && result.sql != null)
@@ -687,16 +881,41 @@ public class AiEvalRunner implements CommandLineRunner
 		if (!result.executable && !result.evalCase.chat)
 			return CATEGORY_EXECUTE;
 
+		if (result.hasRecall && !result.recall40)
+			return CATEGORY_RECALL;
+
+		if (result.hasRecall && !result.recall8)
+			return CATEGORY_SELECT;
+
 		if (!result.tablesHit)
 			return CATEGORY_TABLES;
 
 		if (!result.fieldsHit)
 			return CATEGORY_FIELDS;
 
+		if (result.executable && !result.rowsOk)
+			return CATEGORY_ROWS;
+
 		if (result.evalCase.chat && !result.answerOk)
 			return CATEGORY_ANSWER;
 
 		return CATEGORY_PASS;
+	}
+
+	/**
+	 * 是否为外部模型限流错误。
+	 * <p>
+	 * 这类失败属于运行环境问题，不应计入产品指标。
+	 * </p>
+	 */
+	protected boolean isRateLimited(String error)
+	{
+		if (error == null)
+			return false;
+
+		String lower = error.toLowerCase(Locale.ROOT);
+
+		return lower.contains("429") || lower.contains("rate limit") || lower.contains("too many requests");
 	}
 
 	protected int percent(int value, int total)
@@ -801,9 +1020,17 @@ public class AiEvalRunner implements CommandLineRunner
 
 		private boolean executable;
 
+		private boolean rowsOk;
+
 		private boolean tablesHit;
 
 		private boolean fieldsHit;
+
+		private boolean hasRecall;
+
+		private boolean recall40;
+
+		private boolean recall8;
 
 		private boolean answerOk;
 
@@ -842,6 +1069,26 @@ public class AiEvalRunner implements CommandLineRunner
 		public boolean isFieldsHit()
 		{
 			return fieldsHit;
+		}
+
+		public boolean isRowsOk()
+		{
+			return rowsOk;
+		}
+
+		public boolean isHasRecall()
+		{
+			return hasRecall;
+		}
+
+		public boolean isRecall40()
+		{
+			return recall40;
+		}
+
+		public boolean isRecall8()
+		{
+			return recall8;
 		}
 
 		public boolean isAnswerOk()

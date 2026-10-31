@@ -20,9 +20,11 @@ package org.datagear.ai.schema;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.datagear.meta.Column;
 import org.datagear.meta.PrimaryKey;
@@ -92,6 +94,29 @@ public class SchemaContextBuilder
 	public String build(List<Table> tables, Map<String, List<ColumnStatistics>> statisticsByTable,
 			List<SemanticEntry> semantics)
 	{
+		return build(tables, statisticsByTable, semantics, null);
+	}
+
+	/**
+	 * 组装表结构上下文，可按需求关键词优先展示相关列。
+	 * <p>
+	 * 宽表场景下按单表与总量上限裁剪列：主键、命中需求关键词的列优先，其余按原顺序补齐；
+	 * 被裁剪的列以一行说明代替，避免模型臆造未展示字段。
+	 * </p>
+	 *
+	 * @param tables
+	 *            参与生成的表，不能为空
+	 * @param statisticsByTable
+	 *            表名 - 列统计信息，为{@code null}时不输出统计信息
+	 * @param semantics
+	 *            语义条目，为{@code null}时不输出
+	 * @param keywords
+	 *            需求关键词，为{@code null}或空时不参与排序
+	 * @return
+	 */
+	public String build(List<Table> tables, Map<String, List<ColumnStatistics>> statisticsByTable,
+			List<SemanticEntry> semantics, List<String> keywords)
+	{
 		if (tables == null || tables.isEmpty())
 			throw new IllegalArgumentException("[tables] must not be empty");
 
@@ -117,18 +142,44 @@ public class SchemaContextBuilder
 
 		appendTerms(sb, terms);
 
-		for (Table table : tables)
+		int remainingColumns = MAX_TOTAL_COLUMNS;
+
+		for (int i = 0; i < tables.size(); i++)
 		{
-			appendTable(sb, table, tableSemantics.get(table.getName()), columnSemantics);
+			Table table = tables.get(i);
+
+			// 按剩余表数均分总预算，保证后面的表不被前面的宽表挤占
+			int fairShare = remainingColumns / Math.max(tables.size() - i, 1);
+			int limit = Math.min(MAX_COLUMNS_PER_TABLE, Math.max(fairShare, Math.min(remainingColumns,
+					MIN_COLUMNS_PER_TABLE)));
+
+			Set<String> shownColumns = new LinkedHashSet<String>();
+
+			appendTable(sb, table, tableSemantics.get(table.getName()), columnSemantics, keywords, limit,
+					shownColumns);
+
+			remainingColumns -= shownColumns.size();
 
 			if (statisticsByTable != null)
-				appendStatistics(sb, statisticsByTable.get(table.getName()));
+				appendStatistics(sb, statisticsByTable.get(table.getName()), shownColumns);
 
 			sb.append("\n");
 		}
 
 		return sb.toString();
 	}
+
+	/** 单表最多输出的列数，避免宽表撑爆上下文 */
+	public static final int MAX_COLUMNS_PER_TABLE = 120;
+
+	/** 单表最少保留的列数，预算不足时仍优先展示主键与关键词列 */
+	public static final int MIN_COLUMNS_PER_TABLE = 20;
+
+	/** 统计信息中每列最多输出的去重取值数 */
+	public static final int MAX_STAT_SAMPLE_VALUES = 10;
+
+	/** 全部表合计最多输出的列数 */
+	public static final int MAX_TOTAL_COLUMNS = 600;
 
 	protected static String columnKey(String tableName, String columnName)
 	{
@@ -191,14 +242,30 @@ public class SchemaContextBuilder
 
 	protected void appendStatistics(StringBuilder sb, List<ColumnStatistics> statistics)
 	{
+		appendStatistics(sb, statistics, null);
+	}
+
+	protected void appendStatistics(StringBuilder sb, List<ColumnStatistics> statistics, Set<String> allowedColumns)
+	{
 		if (statistics == null || statistics.isEmpty())
+			return;
+
+		List<ColumnStatistics> selected = new ArrayList<ColumnStatistics>(statistics.size());
+
+		for (ColumnStatistics stat : statistics)
+		{
+			if (allowedColumns == null || allowedColumns.contains(stat.getColumnName()))
+				selected.add(stat);
+		}
+
+		if (selected.isEmpty())
 			return;
 
 		sb.append("统计信息（非原始数据）：");
 
 		boolean first = true;
 
-		for (ColumnStatistics stat : statistics)
+		for (ColumnStatistics stat : selected)
 		{
 			if (!first)
 				sb.append("；");
@@ -222,6 +289,27 @@ public class SchemaContextBuilder
 
 			if (stat.getMinLength() > -1)
 				sb.append("，长度").append(stat.getMinLength()).append("-").append(stat.getMaxLength());
+
+			if (stat.getSampleValues() != null && !stat.getSampleValues().isEmpty())
+			{
+				sb.append("，取值[");
+
+				int printed = 0;
+
+				for (String value : stat.getSampleValues())
+				{
+					if (printed >= MAX_STAT_SAMPLE_VALUES)
+						break;
+
+					if (printed > 0)
+						sb.append(", ");
+
+					sb.append(value);
+					printed++;
+				}
+
+				sb.append("]");
+			}
 		}
 
 		sb.append("\n");
@@ -234,6 +322,12 @@ public class SchemaContextBuilder
 
 	protected void appendTable(StringBuilder sb, Table table, SemanticEntry tableSemantic,
 			Map<String, SemanticEntry> columnSemantics)
+	{
+		appendTable(sb, table, tableSemantic, columnSemantics, null, Integer.MAX_VALUE, new LinkedHashSet<String>());
+	}
+
+	protected void appendTable(StringBuilder sb, Table table, SemanticEntry tableSemantic,
+			Map<String, SemanticEntry> columnSemantics, List<String> keywords, int limit, Set<String> shownColumns)
 	{
 		sb.append("### ");
 		sb.append(table.getName());
@@ -251,8 +345,15 @@ public class SchemaContextBuilder
 
 		if (columns != null)
 		{
-			for (Column column : columns)
+			List<Column> ordered = orderColumns(columns, primaryKeyColumns, columnSemantics, table.getName(), keywords);
+
+			int shown = 0;
+
+			for (Column column : ordered)
 			{
+				if (shown >= limit)
+					break;
+
 				sb.append("- ");
 				sb.append(column.getName());
 				sb.append(" ");
@@ -269,8 +370,82 @@ public class SchemaContextBuilder
 					appendSemanticNote(sb, columnSemantics.get(columnKey(table.getName(), column.getName())));
 
 				sb.append("\n");
+
+				shownColumns.add(column.getName());
+				shown++;
+			}
+
+			int omitted = ordered.size() - shown;
+
+			if (omitted > 0)
+			{
+				sb.append("- …（另有 ").append(omitted)
+						.append(" 列未展示，如需使用请在问题中指明字段名）\n");
 			}
 		}
+	}
+
+	/**
+	 * 列排序：主键、命中需求关键词的列优先，其余保持原始顺序。
+	 */
+	protected List<Column> orderColumns(Column[] columns, List<String> primaryKeyColumns,
+			Map<String, SemanticEntry> columnSemantics, String tableName, List<String> keywords)
+	{
+		List<Column> ordered = new ArrayList<Column>(columns.length);
+		List<Column> matched = new ArrayList<Column>();
+		List<Column> rest = new ArrayList<Column>();
+
+		for (Column column : columns)
+		{
+			if (primaryKeyColumns.contains(column.getName()))
+				ordered.add(column);
+			else if (matchesKeywords(column, columnSemantics, tableName, keywords))
+				matched.add(column);
+			else
+				rest.add(column);
+		}
+
+		ordered.addAll(matched);
+		ordered.addAll(rest);
+
+		return ordered;
+	}
+
+	protected boolean matchesKeywords(Column column, Map<String, SemanticEntry> columnSemantics, String tableName,
+			List<String> keywords)
+	{
+		if (keywords == null || keywords.isEmpty())
+			return false;
+
+		StringBuilder text = new StringBuilder();
+		text.append(column.getName());
+
+		if (!StringUtil.isEmpty(column.getComment()))
+			text.append(" ").append(column.getComment());
+
+		if (columnSemantics != null)
+		{
+			SemanticEntry semantic = columnSemantics.get(columnKey(tableName, column.getName()));
+
+			if (semantic != null)
+			{
+				if (!StringUtil.isEmpty(semantic.getName()))
+					text.append(" ").append(semantic.getName());
+
+				if (!StringUtil.isEmpty(semantic.getSynonyms()))
+					text.append(" ").append(semantic.getSynonyms());
+			}
+		}
+
+		String lower = text.toString().toLowerCase(Locale.ROOT);
+
+		for (String keyword : keywords)
+		{
+			if (!StringUtil.isEmpty(keyword) && lower.contains(keyword.toLowerCase(Locale.ROOT)))
+				return true;
+		}
+
+		return false;
 	}
 
 	/** 列长度上限，超过此值视为驱动返回的无效长度（部分驱动用大数表示不限长度） */

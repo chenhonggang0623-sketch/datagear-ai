@@ -188,7 +188,7 @@ public class DtbsSourceAiSqlExecutorPostgreSQLTest
 				new DtbsSourceSqlPermissionValidator(allowAll, allowAll, allowAll), null)
 		{
 			@Override
-			protected DtbsSource getDtbsSource(String schemaId)
+			protected DtbsSource getDtbsSource(String userId, String schemaId)
 			{
 				return (SCHEMA_ID.equals(schemaId) ? dtbsSource : null);
 			}

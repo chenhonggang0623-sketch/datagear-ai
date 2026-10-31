@@ -18,11 +18,15 @@
 package org.datagear.ai.schema;
 
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 列统计信息。
  * <p>
- * 仅包含聚合信息，不含任何原始数据值。
+ * 默认只包含聚合信息；低基数列（如状态、渠道）可附带少量去重取值，
+ * 用于让模型使用正确的枚举值。取值与结果行同属外发敏感数据，
+ * 只在数据外发开关打开时收集。
  * </p>
  *
  * @author datagear@163.com
@@ -55,6 +59,9 @@ public class ColumnStatistics implements Serializable
 
 	/** 最大长度（字符） */
 	private int maxLength = -1;
+
+	/** 低基数列的去重取值样本 */
+	private List<String> sampleValues = new ArrayList<String>();
 
 	public ColumnStatistics()
 	{
@@ -145,5 +152,23 @@ public class ColumnStatistics implements Serializable
 	public void setMaxLength(int maxLength)
 	{
 		this.maxLength = maxLength;
+	}
+
+	public List<String> getSampleValues()
+	{
+		return sampleValues;
+	}
+
+	public void setSampleValues(List<String> sampleValues)
+	{
+		this.sampleValues = sampleValues;
+	}
+
+	public void addSampleValue(String sampleValue)
+	{
+		if (this.sampleValues == null)
+			this.sampleValues = new ArrayList<String>();
+
+		this.sampleValues.add(sampleValue);
 	}
 }

@@ -35,6 +35,7 @@ import org.datagear.ai.dashboard.ChartPluginInfo;
 import org.datagear.ai.schema.SchemaProvider;
 import org.datagear.ai.sql.AiSqlExecutor;
 import org.datagear.ai.sql.SqlExecutionResult;
+import org.datagear.ai.sql.SqlPrecompileChecker;
 import org.datagear.management.domain.AiProviderEntity;
 import org.datagear.meta.Column;
 import org.datagear.meta.SimpleTable;
@@ -50,6 +51,12 @@ import org.junit.Test;
 public class ChatAnalysisServiceTest
 {
 	private static final String SQL = "SELECT REGION, SUM(AMOUNT) AS TOTAL FROM ORDERS GROUP BY REGION";
+
+	protected static String defaultPlanJson()
+	{
+		return "{\"answer\":\"\",\"sql\":\"" + SQL
+				+ "\",\"chart\":{\"pluginId\":\"bar\",\"title\":\"区域金额\",\"fields\":[\"REGION\",\"TOTAL\"]}}";
+	}
 
 	@Test
 	public void testAnalyzeWithSqlAndEgressOff() throws Exception
@@ -104,8 +111,8 @@ public class ChatAnalysisServiceTest
 	public void testInvalidChartDropped() throws Exception
 	{
 		FakeAiClient aiClient = new FakeAiClient();
-		aiClient.planJson = "{\"answer\":\"\",\"sql\":\"" + SQL
-				+ "\",\"chart\":{\"pluginId\":\"pie\",\"title\":\"占比\",\"fields\":[\"REGION\"]}}";
+		aiClient.setPlanJson("{\"answer\":\"\",\"sql\":\"" + SQL
+				+ "\",\"chart\":{\"pluginId\":\"pie\",\"title\":\"占比\",\"fields\":[\"REGION\"]}}");
 
 		FakeSqlExecutor executor = new FakeSqlExecutor(SqlExecutionResult.success(
 				Arrays.asList("REGION", "TOTAL"), Arrays.asList("VARCHAR", "DECIMAL"),
@@ -138,7 +145,7 @@ public class ChatAnalysisServiceTest
 	public void testNoSqlAnswer() throws Exception
 	{
 		FakeAiClient aiClient = new FakeAiClient();
-		aiClient.planJson = "{\"answer\":\"订单表共有两个区域。\",\"sql\":\"\"}";
+		aiClient.setPlanJson("{\"answer\":\"订单表共有两个区域。\",\"sql\":\"\"}");
 
 		ChatAnalysisService service = buildService(aiClient, new FakeSqlExecutor(null));
 
@@ -148,6 +155,50 @@ public class ChatAnalysisServiceTest
 		assertEquals("订单表共有两个区域。", result.getAnswer());
 		assertNull(result.getExecution());
 		assertEquals(0, aiClient.streamCalls);
+	}
+
+	@Test
+	public void testWriteSqlRejectedAndRetried() throws Exception
+	{
+		FakeAiClient aiClient = new FakeAiClient("{\"answer\":\"\",\"sql\":\"DELETE FROM ORDERS\"}",
+				defaultPlanJson());
+		FakeSqlExecutor executor = new FakeSqlExecutor(SqlExecutionResult.success(
+				Arrays.asList("REGION", "TOTAL"), Arrays.asList("VARCHAR", "DECIMAL"),
+				Arrays.asList(Arrays.asList("north", "100")), false, 5));
+
+		ChatAnalysisService service = buildService(aiClient, executor);
+
+		ChatAnalysisResult result = service.analyze(buildRequest(false), new RecordingListener());
+
+		assertTrue(result.getError(), result.isSuccess());
+		assertEquals(SQL, result.getSql());
+		assertEquals(2, aiClient.getPlanCalls());
+	}
+
+	@Test
+	public void testPrecompileFailureRetriesOnce() throws Exception
+	{
+		FakeAiClient aiClient = new FakeAiClient("{\"answer\":\"\",\"sql\":\"SELECT MISSING FROM ORDERS\"}",
+				defaultPlanJson());
+		FakeSqlExecutor executor = new FakeSqlExecutor(SqlExecutionResult.success(
+				Arrays.asList("REGION", "TOTAL"), Arrays.asList("VARCHAR", "DECIMAL"),
+				Arrays.asList(Arrays.asList("north", "100")), false, 5));
+
+		ChatAnalysisService service = buildService(aiClient, executor);
+		service.setSqlPrecompileChecker(new SqlPrecompileChecker()
+		{
+			@Override
+			public String check(String schemaId, String sql)
+			{
+				return (sql.contains("MISSING") ? "column MISSING does not exist" : null);
+			}
+		});
+
+		ChatAnalysisResult result = service.analyze(buildRequest(false), new RecordingListener());
+
+		assertTrue(result.getError(), result.isSuccess());
+		assertEquals(SQL, result.getSql());
+		assertEquals(2, aiClient.getPlanCalls());
 	}
 
 	protected ChatAnalysisService buildService(AiClient aiClient, AiSqlExecutor executor)
@@ -177,12 +228,34 @@ public class ChatAnalysisServiceTest
 
 	private static class FakeAiClient implements AiClient
 	{
-		private String planJson = "{\"answer\":\"\",\"sql\":\"" + SQL
-				+ "\",\"chart\":{\"pluginId\":\"bar\",\"title\":\"区域金额\",\"fields\":[\"REGION\",\"TOTAL\"]}}";
+		private String[] planJsons = new String[] { defaultPlanJson() };
+
+		private int planCalls = 0;
 
 		private int streamCalls = 0;
 
 		private String lastResultPrompt = "";
+
+		public FakeAiClient()
+		{
+			super();
+		}
+
+		public FakeAiClient(String... planJsons)
+		{
+			super();
+			this.planJsons = planJsons;
+		}
+
+		public int getPlanCalls()
+		{
+			return planCalls;
+		}
+
+		public void setPlanJson(String planJson)
+		{
+			this.planJsons = new String[] { planJson };
+		}
 
 		@Override
 		public String complete(AiRequest request)
@@ -193,7 +266,10 @@ public class ChatAnalysisServiceTest
 		@Override
 		public AiResponse completeWithUsage(AiRequest request)
 		{
-			return new AiResponse(this.planJson, 10, 5);
+			int index = Math.min(this.planCalls, this.planJsons.length - 1);
+			this.planCalls++;
+
+			return new AiResponse(this.planJsons[index], 10, 5);
 		}
 
 		@Override

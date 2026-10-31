@@ -1061,7 +1061,9 @@ public class AiController extends AbstractDtbsSourceConnController
 		if (tableNames == null || tableNames.isEmpty())
 		{
 			tableNames = this.autoTableSelector.select(provider,
-					this.schemaProvider.getTables(form.getDtbsSourceId()), form.getRequirement());
+					this.schemaProvider.getTables(form.getDtbsSourceId()), form.getRequirement(), null,
+					org.datagear.ai.schema.SchemaProviderTexts.provider(this.schemaProvider, form.getDtbsSourceId()),
+					form.getDtbsSourceId());
 
 			if (tableNames.isEmpty())
 				throw new AiException("未能在数据源中找到与需求相关的表，请补充需求描述");
@@ -1076,7 +1078,8 @@ public class AiController extends AbstractDtbsSourceConnController
 			if (table == null)
 				throw new AiException("表[" + tableName + "]不存在或无权访问");
 
-			schemaContext.append(this.schemaContextBuilder.build(java.util.Arrays.asList(table)));
+			schemaContext.append(this.schemaContextBuilder.build(java.util.Arrays.asList(table), null, null,
+					org.datagear.ai.schema.TextKeywords.extract(form.getRequirement())));
 		}
 
 		DashboardGenerationResult result = this.dashboardGenerationService.generate(provider,

@@ -24,6 +24,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -59,6 +60,18 @@ public class AutoTableSelector
 	/** 交给模型选择的候选表上限 */
 	public static final int MAX_CANDIDATES = 100;
 
+	/** 实际写入提示词的候选表上限，避免提示词过长 */
+	public static final int MAX_PROMPT_CANDIDATES = 40;
+
+	/** 列文本召回阶段最多加载元数据的表数量 */
+	public static final int MAX_TEXT_RECALL_POOL = 300;
+
+	/** 候选表附带命中列的条数 */
+	public static final int MAX_COLUMN_HINTS = 3;
+
+	/** 列匹配文本单表最大字符数 */
+	public static final int MAX_TABLE_TEXT_LENGTH = 4000;
+
 	/** 本地关键词兜底时选中的表数量上限 */
 	public static final int FALLBACK_TABLE_COUNT = 5;
 
@@ -73,6 +86,10 @@ public class AutoTableSelector
 	private AiClient aiClient;
 
 	private PromptResources promptResources = new PromptResources();
+
+	private TableTextProvider tableTextProvider;
+
+	private TableTextIndex tableTextIndex;
 
 	public AutoTableSelector()
 	{
@@ -103,6 +120,26 @@ public class AutoTableSelector
 	public void setPromptResources(PromptResources promptResources)
 	{
 		this.promptResources = promptResources;
+	}
+
+	public TableTextProvider getTableTextProvider()
+	{
+		return tableTextProvider;
+	}
+
+	public void setTableTextProvider(TableTextProvider tableTextProvider)
+	{
+		this.tableTextProvider = tableTextProvider;
+	}
+
+	public TableTextIndex getTableTextIndex()
+	{
+		return tableTextIndex;
+	}
+
+	public void setTableTextIndex(TableTextIndex tableTextIndex)
+	{
+		this.tableTextIndex = tableTextIndex;
 	}
 
 	/**
@@ -137,24 +174,151 @@ public class AutoTableSelector
 	public List<String> select(AiProviderEntity provider, List<SimpleTable> tables, String requirement,
 			List<SemanticEntry> semantics)
 	{
+		return select(provider, tables, requirement, semantics, this.tableTextProvider);
+	}
+
+	/**
+	 * 选择相关表，可使用表名、注释、语义层与列文本做召回。
+	 *
+	 * @param provider
+	 *            模型配置
+	 * @param tables
+	 *            数据源全部表
+	 * @param requirement
+	 *            用户需求
+	 * @param semantics
+	 *            语义条目，为{@code null}时不使用
+	 * @param textProvider
+	 *            表文本提供者，为{@code null}时只用表名与注释
+	 * @return 选中的表名，可能为空列表
+	 */
+	public List<String> select(AiProviderEntity provider, List<SimpleTable> tables, String requirement,
+			List<SemanticEntry> semantics, TableTextProvider textProvider)
+	{
+		return select(provider, tables, requirement, semantics, textProvider, null);
+	}
+
+	/**
+	 * 选择相关表，可使用全量列索引、表名、注释与语义层做召回。
+	 *
+	 * @param schemaId
+	 *            数据源ID，用于全量索引；为{@code null}时不使用索引
+	 */
+	public List<String> select(AiProviderEntity provider, List<SimpleTable> tables, String requirement,
+			List<SemanticEntry> semantics, TableTextProvider textProvider, String schemaId)
+	{
+		return selectWithTrace(provider, tables, requirement, semantics, textProvider, schemaId)
+				.getSelectedTables();
+	}
+
+	/**
+	 * 选择相关表，并返回候选与选中表，用于评测召回率。
+	 *
+	 * @return 不为{@code null}
+	 */
+	public TableSelectionResult selectWithTrace(AiProviderEntity provider, List<SimpleTable> tables,
+			String requirement, List<SemanticEntry> semantics, TableTextProvider textProvider, String schemaId)
+	{
 		List<String> names = new ArrayList<String>(tables.size());
 
 		for (SimpleTable table : tables)
 			names.add(table.getName());
 
 		if (names.size() <= AUTO_ALL_MAX_TABLES)
-			return names;
+			return new TableSelectionResult(names, names);
 
 		Map<String, String> semanticTexts = buildSemanticTexts(semantics);
 
-		List<SimpleTable> candidates = narrowCandidates(tables, requirement, semanticTexts);
+		List<SimpleTable> candidates = narrowCandidates(tables, requirement, semanticTexts, textProvider, schemaId);
 
-		List<String> selected = selectByModel(provider, candidates, requirement, semanticTexts);
+		Map<String, String> columnHints = buildColumnHints(candidates, requirement, schemaId);
 
-		if (!selected.isEmpty())
-			return selected;
+		List<String> selected = selectByModel(provider, candidates, requirement, semanticTexts, columnHints);
 
-		return fallbackByKeyword(candidates, requirement, semanticTexts);
+		if (selected.isEmpty())
+			selected = fallbackByKeyword(candidates, requirement, semanticTexts, textProvider);
+
+		List<String> candidateNames = new ArrayList<String>(candidates.size());
+
+		for (SimpleTable table : candidates)
+			candidateNames.add(table.getName());
+
+		return new TableSelectionResult(candidateNames, selected);
+	}
+
+	/**
+	 * 为候选表挑选命中需求得分最高的列，附在候选清单里供模型判断。
+	 */
+	protected Map<String, String> buildColumnHints(List<SimpleTable> candidates, String requirement, String schemaId)
+	{
+		Map<String, String> re = new HashMap<String, String>();
+
+		if (this.tableTextIndex == null || candidates.isEmpty() || StringUtil.isEmpty(schemaId))
+			return re;
+
+		Map<String, List<String>> columns = this.tableTextIndex.getTableColumns(schemaId);
+
+		if (columns == null || columns.isEmpty())
+			return re;
+
+		List<String> tokens = TextKeywords.extract(requirement);
+
+		for (SimpleTable table : candidates)
+		{
+			List<String> tableColumns = columns.get(table.getName());
+
+			if (tableColumns == null || tableColumns.isEmpty())
+				continue;
+
+			List<ScoredText> scored = new ArrayList<ScoredText>();
+
+			for (String column : tableColumns)
+			{
+				int score = TextKeywords.score(tokens, column);
+
+				if (score > 0)
+					scored.add(new ScoredText(column, score));
+			}
+
+			if (scored.isEmpty())
+				continue;
+
+			Collections.sort(scored, new Comparator<ScoredText>()
+			{
+				@Override
+				public int compare(ScoredText a, ScoredText b)
+				{
+					return b.score - a.score;
+				}
+			});
+
+			StringBuilder hint = new StringBuilder();
+
+			for (int i = 0; i < scored.size() && i < MAX_COLUMN_HINTS; i++)
+			{
+				if (i > 0)
+					hint.append(", ");
+
+				hint.append(scored.get(i).text);
+			}
+
+			re.put(table.getName(), hint.toString());
+		}
+
+		return re;
+	}
+
+	protected static class ScoredText
+	{
+		final String text;
+
+		final int score;
+
+		ScoredText(String text, int score)
+		{
+			this.text = text;
+			this.score = score;
+		}
 	}
 
 	/**
@@ -210,32 +374,243 @@ public class AutoTableSelector
 	protected List<SimpleTable> narrowCandidates(List<SimpleTable> tables, String requirement,
 			Map<String, String> semanticTexts)
 	{
-		if (tables.size() <= MAX_CANDIDATES)
+		return narrowCandidates(tables, requirement, semanticTexts, null);
+	}
+
+	/**
+	 * 预筛候选表，避免清单过大。
+	 * <p>
+	 * 按关键词得分排序后截断，命中表始终排在前列；表数量很大时可结合列文本提升召回，
+	 * 列文本只对已排序的候选表加载。
+	 * </p>
+	 *
+	 * @param tables
+	 * @param requirement
+	 * @param semanticTexts
+	 * @param textProvider
+	 *            列文本提供者，为{@code null}时不使用
+	 * @return
+	 */
+	protected List<SimpleTable> narrowCandidates(List<SimpleTable> tables, String requirement,
+			Map<String, String> semanticTexts, TableTextProvider textProvider)
+	{
+		return narrowCandidates(tables, requirement, semanticTexts, textProvider, null);
+	}
+
+	protected List<SimpleTable> narrowCandidates(List<SimpleTable> tables, String requirement,
+			Map<String, String> semanticTexts, TableTextProvider textProvider, String schemaId)
+	{
+		List<String> tokens = TextKeywords.extract(requirement);
+
+		Map<String, String> indexTexts = (this.tableTextIndex == null || StringUtil.isEmpty(schemaId) ? null
+				: this.tableTextIndex.getTableTexts(schemaId));
+
+		if (indexTexts != null && !indexTexts.isEmpty())
+		{
+			// 全量索引可用时，直接按 IDF 加权打分，覆盖表名无关、仅列语义相关的表
+			List<SimpleTable> ordered = orderByIdf(tables, tokens, semanticTexts, indexTexts);
+
+			if (ordered.size() > MAX_CANDIDATES)
+				return new ArrayList<SimpleTable>(ordered.subList(0, MAX_CANDIDATES));
+
+			return ordered;
+		}
+
+		List<SimpleTable> ordered = orderByTokens(tables, tokens, semanticTexts, null);
+
+		boolean useText = (textProvider != null && tables.size() > MAX_CANDIDATES);
+
+		int poolSize = (useText ? Math.min(tables.size(), MAX_TEXT_RECALL_POOL) : MAX_CANDIDATES);
+
+		if (ordered.size() > poolSize)
+			ordered = new ArrayList<SimpleTable>(ordered.subList(0, poolSize));
+
+		// 表数量很大时，仅对已预筛的候选表补充列文本，避免全量加载元数据
+		if (useText)
+		{
+			List<String> names = new ArrayList<String>(ordered.size());
+
+			for (SimpleTable table : ordered)
+				names.add(table.getName());
+
+			Map<String, String> tableTexts = textProvider.getTableTexts(names);
+
+			if (tableTexts != null && !tableTexts.isEmpty())
+				ordered = orderByTokens(ordered, tokens, semanticTexts, tableTexts);
+		}
+
+		if (ordered.size() > MAX_CANDIDATES)
+			return new ArrayList<SimpleTable>(ordered.subList(0, MAX_CANDIDATES));
+
+		return ordered;
+	}
+
+	/**
+	 * 按关键词得分排序全部表，得分高的在前，同分保持原始顺序。
+	 */
+	protected List<SimpleTable> orderByTokens(List<SimpleTable> tables, List<String> tokens,
+			Map<String, String> semanticTexts, Map<String, String> tableTexts)
+	{
+		List<ScoredTable> scored = new ArrayList<ScoredTable>(tables.size());
+
+		for (SimpleTable table : tables)
+			scored.add(new ScoredTable(table, scoreTable(table, tokens, semanticTexts, tableTexts)));
+
+		Collections.sort(scored, new Comparator<ScoredTable>()
+		{
+			@Override
+			public int compare(ScoredTable a, ScoredTable b)
+			{
+				return b.score - a.score;
+			}
+		});
+
+		List<SimpleTable> re = new ArrayList<SimpleTable>(scored.size());
+
+		for (ScoredTable st : scored)
+			re.add(st.table);
+
+		return re;
+	}
+
+	/**
+	 * 基于全量索引的 IDF 加权排序。
+	 * <p>
+	 * 高频词（如“金额”“名称”）权重低，稀有词权重高，避免宽表数据源的常见
+	 * 噪声词把候选挤满。语义条目文本一并参与打分。
+	 * </p>
+	 */
+	protected List<SimpleTable> orderByIdf(List<SimpleTable> tables, List<String> tokens,
+			Map<String, String> semanticTexts, Map<String, String> indexTexts)
+	{
+		if (tokens.isEmpty())
 			return tables;
 
-		List<String> tokens = TextKeywords.extract(requirement);
-		List<SimpleTable> matched = matchByTokens(tables, tokens, semanticTexts);
+		int docCount = Math.max(indexTexts.size(), 1);
+		Map<String, Integer> documentFrequencies = new HashMap<String, Integer>();
 
-		if (matched.size() >= FALLBACK_TABLE_COUNT)
-			return matched.subList(0, Math.min(matched.size(), MAX_CANDIDATES));
+		for (String text : indexTexts.values())
+		{
+			String lower = text.toLowerCase(Locale.ROOT);
 
-		return tables.subList(0, MAX_CANDIDATES);
+			for (String token : tokens)
+			{
+				if (lower.contains(token))
+					documentFrequencies.merge(token, 1, Integer::sum);
+			}
+		}
+
+		List<ScoredTable> scored = new ArrayList<ScoredTable>(tables.size());
+
+		for (SimpleTable table : tables)
+		{
+			String text = indexTexts.get(table.getName());
+
+			if (StringUtil.isEmpty(text))
+			{
+				text = table.getName() + " " + (table.getComment() == null ? "" : table.getComment());
+			}
+
+			String semanticText = (semanticTexts == null ? null : semanticTexts.get(table.getName()));
+
+			if (!StringUtil.isEmpty(semanticText))
+				text = text + " " + semanticText;
+
+			String lower = text.toLowerCase(Locale.ROOT);
+			double score = 0;
+
+			for (String token : tokens)
+			{
+				if (!lower.contains(token))
+					continue;
+
+				int frequency = documentFrequencies.getOrDefault(token, 0);
+				score += Math.log(1.0 + (double) docCount / (1.0 + frequency));
+			}
+
+			scored.add(new ScoredTable(table, (int) Math.round(score * 1000)));
+		}
+
+		Collections.sort(scored, new Comparator<ScoredTable>()
+		{
+			@Override
+			public int compare(ScoredTable a, ScoredTable b)
+			{
+				return b.score - a.score;
+			}
+		});
+
+		List<SimpleTable> re = new ArrayList<SimpleTable>(scored.size());
+
+		for (ScoredTable st : scored)
+			re.add(st.table);
+
+		return re;
+	}
+
+	protected int scoreTable(SimpleTable table, List<String> tokens, Map<String, String> semanticTexts,
+			Map<String, String> tableTexts)
+	{
+		if (tokens.isEmpty())
+			return 0;
+
+		StringBuilder text = new StringBuilder();
+		text.append(table.getName());
+
+		if (table.getComment() != null)
+			text.append(" ").append(table.getComment());
+
+		if (semanticTexts != null && semanticTexts.get(table.getName()) != null)
+			text.append(" ").append(semanticTexts.get(table.getName()));
+
+		if (tableTexts != null)
+		{
+			String extra = tableTexts.get(table.getName());
+
+			if (!StringUtil.isEmpty(extra))
+			{
+				if (extra.length() > MAX_TABLE_TEXT_LENGTH)
+					extra = extra.substring(0, MAX_TABLE_TEXT_LENGTH);
+
+				text.append(" ").append(extra);
+			}
+		}
+
+		return TextKeywords.score(tokens, text.toString());
 	}
 
 	protected List<String> selectByModel(AiProviderEntity provider, List<SimpleTable> candidates, String requirement,
 			Map<String, String> semanticTexts)
+	{
+		return selectByModel(provider, candidates, requirement, semanticTexts, null);
+	}
+
+	protected List<String> selectByModel(AiProviderEntity provider, List<SimpleTable> candidates, String requirement,
+			Map<String, String> semanticTexts, Map<String, String> columnHints)
 	{
 		if (this.aiClient == null || provider == null || candidates.isEmpty())
 			return new ArrayList<String>();
 
 		StringBuilder tableList = new StringBuilder();
 
-		for (SimpleTable table : candidates)
+		int promptSize = Math.min(candidates.size(), MAX_PROMPT_CANDIDATES);
+
+		for (int i = 0; i < promptSize; i++)
 		{
+			SimpleTable table = candidates.get(i);
+
 			tableList.append("- ").append(table.getName());
 
 			if (!StringUtil.isEmpty(table.getComment()))
 				tableList.append("（").append(table.getComment()).append("）");
+
+			if (columnHints != null)
+			{
+				String hint = columnHints.get(table.getName());
+
+				if (!StringUtil.isEmpty(hint))
+					tableList.append(" 列：").append(hint);
+			}
 
 			String semanticText = (semanticTexts == null ? null : semanticTexts.get(table.getName()));
 
@@ -348,14 +723,38 @@ public class AutoTableSelector
 	protected List<String> fallbackByKeyword(List<SimpleTable> tables, String requirement,
 			Map<String, String> semanticTexts)
 	{
-		List<String> tokens = TextKeywords.extract(requirement);
-		List<SimpleTable> matched = matchByTokens(tables, tokens, semanticTexts);
+		return fallbackByKeyword(tables, requirement, semanticTexts, null);
+	}
 
-		int count = Math.min(Math.max(matched.size(), 1), FALLBACK_TABLE_COUNT);
+	protected List<String> fallbackByKeyword(List<SimpleTable> tables, String requirement,
+			Map<String, String> semanticTexts, TableTextProvider textProvider)
+	{
+		List<String> tokens = TextKeywords.extract(requirement);
+
+		Map<String, String> tableTexts = null;
+
+		if (textProvider != null && !tables.isEmpty())
+		{
+			List<String> names = new ArrayList<String>(tables.size());
+
+			for (SimpleTable table : tables)
+				names.add(table.getName());
+
+			tableTexts = textProvider.getTableTexts(names);
+		}
+
+		List<SimpleTable> ordered = orderByTokens(tables, tokens, semanticTexts, tableTexts);
+
 		List<String> re = new ArrayList<String>();
 
-		for (int i = 0; i < count && i < matched.size(); i++)
-			re.add(matched.get(i).getName());
+		for (SimpleTable table : ordered)
+		{
+			if (re.size() >= FALLBACK_TABLE_COUNT)
+				break;
+
+			if (scoreTable(table, tokens, semanticTexts, tableTexts) > 0)
+				re.add(table.getName());
+		}
 
 		return re;
 	}

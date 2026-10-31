@@ -23,11 +23,14 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.datagear.ai.AiException;
 import org.datagear.ai.schema.ColumnStatistics;
 import org.datagear.ai.schema.SchemaProvider;
+import org.datagear.ai.schema.SchemaProviderTexts;
 import org.datagear.ai.schema.StatisticsProvider;
 import org.datagear.connection.ConnectionSource;
 import org.datagear.management.domain.DtbsSource;
@@ -38,6 +41,7 @@ import org.datagear.meta.SimpleTable;
 import org.datagear.meta.Table;
 import org.datagear.meta.resolver.DBMetaResolver;
 import org.datagear.meta.resolver.TableNotFoundException;
+import org.datagear.util.StringUtil;
 import org.datagear.web.util.DtbsSourceTableCache;
 
 /**
@@ -182,6 +186,119 @@ public class DtbsSourceSchemaProvider implements SchemaProvider, StatisticsProvi
 	}
 
 	@Override
+	public Map<String, String> getTableTexts(String schemaId, List<String> tableNames)
+	{
+		Map<String, Table> tables = loadTables(schemaId, tableNames);
+
+		if (tables.isEmpty())
+			return null;
+
+		Map<String, String> re = new LinkedHashMap<String, String>();
+
+		for (Map.Entry<String, Table> entry : tables.entrySet())
+		{
+			String text = SchemaProviderTexts.text(entry.getValue());
+
+			if (text != null)
+				re.put(entry.getKey(), text);
+		}
+
+		return re;
+	}
+
+	@Override
+	public Map<String, List<String>> getTableColumnTexts(String schemaId, List<String> tableNames)
+	{
+		Map<String, Table> tables = loadTables(schemaId, tableNames);
+
+		if (tables.isEmpty())
+			return null;
+
+		Map<String, List<String>> re = new LinkedHashMap<String, List<String>>();
+
+		for (Map.Entry<String, Table> entry : tables.entrySet())
+		{
+			Table table = entry.getValue();
+
+			if (table.getColumns() == null)
+				continue;
+
+			List<String> columns = new ArrayList<String>(table.getColumns().length);
+
+			for (org.datagear.meta.Column column : table.getColumns())
+			{
+				StringBuilder text = new StringBuilder(column.getName());
+
+				if (!StringUtil.isEmpty(column.getComment()))
+					text.append(" ").append(column.getComment());
+
+				columns.add(text.toString());
+			}
+
+			re.put(entry.getKey(), columns);
+		}
+
+		return re;
+	}
+
+	/**
+	 * 批量加载表元数据：先读缓存，缺失的表共用一个连接读取并回填缓存。
+	 */
+	protected Map<String, Table> loadTables(String schemaId, List<String> tableNames)
+	{
+		Map<String, Table> re = new LinkedHashMap<String, Table>();
+
+		if (tableNames == null || tableNames.isEmpty())
+			return re;
+
+		List<String> missing = new ArrayList<String>();
+
+		for (String tableName : tableNames)
+		{
+			Table cached = (this.tableCache == null ? null : this.tableCache.get(schemaId, tableName));
+
+			if (cached != null)
+				re.put(tableName, cached);
+			else
+				missing.add(tableName);
+		}
+
+		if (missing.isEmpty())
+			return re;
+
+		Connection cn = openConnection(schemaId);
+
+		try
+		{
+			for (String tableName : missing)
+			{
+				try
+				{
+					Table table = this.dbMetaResolver.getTable(cn, tableName);
+
+					if (table == null)
+						continue;
+
+					if (this.tableCache != null)
+						this.tableCache.put(schemaId, table);
+
+					re.put(tableName, table);
+				}
+				catch (TableNotFoundException e)
+				{
+					// 单表不存在时跳过，不影响其他表
+				}
+			}
+		}
+		finally
+		{
+			close(cn);
+		}
+
+		return re;
+	}
+
+	@Override
 	public String getDialect(String schemaId)
 	{
 		Connection cn = openConnection(schemaId);
@@ -286,6 +403,14 @@ public class DtbsSourceSchemaProvider implements SchemaProvider, StatisticsProvi
 
 				re.add(stat);
 			}
+
+			// 先释放主统计语句，再逐列采样低基数取值
+			rs.close();
+			rs = null;
+			st.close();
+			st = null;
+
+			fillSampleValues(cn, tableName, quote, statColumns, re);
 		}
 		catch (Exception e)
 		{
@@ -322,6 +447,68 @@ public class DtbsSourceSchemaProvider implements SchemaProvider, StatisticsProvi
 		}
 
 		return re;
+	}
+
+	/** 每表最多采样的低基数列数 */
+	public static final int MAX_SAMPLE_COLUMNS = 8;
+
+	/** 低基数列的去重取值上限，超过则不采样 */
+	public static final int MAX_SAMPLE_DISTINCT = 20;
+
+	/** 单个取值最大长度 */
+	public static final int MAX_SAMPLE_VALUE_LENGTH = 40;
+
+	/**
+	 * 采样低基数列的去重取值。
+	 * <p>
+	 * 状态、渠道这类枚举列只有少量取值，把它们告诉模型可以避免模型猜测
+	 * {@code 'PAID'}、{@code 'SUCCESS'} 之类的错误值。采样失败不影响生成流程。
+	 * </p>
+	 */
+	protected void fillSampleValues(Connection cn, String tableName, String quote,
+			List<org.datagear.meta.Column> statColumns, List<ColumnStatistics> statistics)
+	{
+		int sampled = 0;
+
+		for (int i = 0; i < statColumns.size() && sampled < MAX_SAMPLE_COLUMNS; i++)
+		{
+			org.datagear.meta.Column column = statColumns.get(i);
+			ColumnStatistics stat = statistics.get(i);
+
+			if (!isCharacter(column.getType()))
+				continue;
+
+			long distinctCount = stat.getDistinctCount();
+
+			if (distinctCount < 1 || distinctCount > MAX_SAMPLE_DISTINCT)
+				continue;
+
+			sampled++;
+
+			String col = quote(column.getName(), quote);
+			String sql = "SELECT DISTINCT " + col + " FROM " + quote(tableName, quote)
+					+ " WHERE " + col + " IS NOT NULL";
+
+			try (Statement st = cn.createStatement(); ResultSet rs = st.executeQuery(sql))
+			{
+				while (rs.next())
+				{
+					String value = rs.getString(1);
+
+					if (value == null)
+						continue;
+
+					if (value.length() > MAX_SAMPLE_VALUE_LENGTH)
+						value = value.substring(0, MAX_SAMPLE_VALUE_LENGTH);
+
+					stat.addSampleValue(value);
+				}
+			}
+			catch (Exception e)
+			{
+				// 采样失败不影响生成流程
+			}
+		}
 	}
 
 	protected boolean isNumeric(int type)

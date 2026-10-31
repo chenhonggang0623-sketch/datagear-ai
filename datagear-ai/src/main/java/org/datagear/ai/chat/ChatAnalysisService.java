@@ -38,17 +38,22 @@ import org.datagear.ai.schema.ColumnStatistics;
 import org.datagear.ai.schema.ExampleSelector;
 import org.datagear.ai.schema.SchemaContextBuilder;
 import org.datagear.ai.schema.SchemaProvider;
+import org.datagear.ai.schema.SchemaProviderTexts;
 import org.datagear.ai.schema.SemanticEntry;
 import org.datagear.ai.schema.SemanticProvider;
 import org.datagear.ai.schema.StatisticsProvider;
+import org.datagear.ai.schema.TextKeywords;
 import org.datagear.ai.sql.AiSqlExecutor;
+import org.datagear.ai.sql.ReadOnlySelectSqlValidator;
 import org.datagear.ai.sql.SqlExecutionResult;
+import org.datagear.ai.sql.SqlPrecompileChecker;
 import org.datagear.analysis.support.JsonSupport;
 import org.datagear.management.domain.AiChatMessageEntity;
 import org.datagear.management.domain.AiProviderEntity;
 import org.datagear.meta.SimpleTable;
 import org.datagear.meta.Table;
 import org.datagear.util.StringUtil;
+import org.datagear.util.sqlvalidator.SqlValidation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -105,6 +110,13 @@ public class ChatAnalysisService
 	private AutoTableSelector tableSelector = new AutoTableSelector();
 
 	private AiSqlExecutor sqlExecutor;
+
+	private SqlPrecompileChecker sqlPrecompileChecker;
+
+	private ReadOnlySelectSqlValidator readOnlySqlValidator = new ReadOnlySelectSqlValidator();
+
+	/** 生成SQL未通过校验时的重试次数 */
+	public static final int SQL_RETRY_TIMES = 1;
 
 	public ChatAnalysisService()
 	{
@@ -209,6 +221,26 @@ public class ChatAnalysisService
 		this.sqlExecutor = sqlExecutor;
 	}
 
+	public SqlPrecompileChecker getSqlPrecompileChecker()
+	{
+		return sqlPrecompileChecker;
+	}
+
+	public void setSqlPrecompileChecker(SqlPrecompileChecker sqlPrecompileChecker)
+	{
+		this.sqlPrecompileChecker = sqlPrecompileChecker;
+	}
+
+	public ReadOnlySelectSqlValidator getReadOnlySqlValidator()
+	{
+		return readOnlySqlValidator;
+	}
+
+	public void setReadOnlySqlValidator(ReadOnlySelectSqlValidator readOnlySqlValidator)
+	{
+		this.readOnlySqlValidator = readOnlySqlValidator;
+	}
+
 	/**
 	 * 执行一轮分析。
 	 *
@@ -248,7 +280,7 @@ public class ChatAnalysisService
 				.normalizeDialect(this.schemaProvider.getDialect(request.getSchemaId()));
 
 		String schemaContext = this.schemaContextBuilder.build(tables, buildStatistics(provider, request, tables),
-				semantics);
+				semantics, TextKeywords.extract(request.getQuestion()));
 
 		String historyBlock = buildHistoryBlock(request, tokens);
 
@@ -256,8 +288,7 @@ public class ChatAnalysisService
 
 		try
 		{
-			firstResponse = this.aiClient.completeWithUsage(
-					buildPlanRequest(request, dialectName, schemaContext, historyBlock, semantics));
+			firstResponse = requestPlan(request, dialectName, schemaContext, historyBlock, semantics, null);
 		}
 		catch (AiRequestException e)
 		{
@@ -284,6 +315,36 @@ public class ChatAnalysisService
 			return failure("SQL执行器未配置", startTime, tokens);
 
 		String sql = plan.getSql().trim();
+
+		String sqlError = checkGeneratedSql(request.getSchemaId(), sql);
+
+		for (int retry = 0; retry < SQL_RETRY_TIMES && sqlError != null; retry++)
+		{
+			AiResponse retryResponse;
+
+			try
+			{
+				retryResponse = requestPlan(request, dialectName, schemaContext, historyBlock, semantics, sqlError);
+			}
+			catch (AiRequestException e)
+			{
+				return failure("模型调用失败：" + e.getMessage(), startTime, tokens);
+			}
+
+			addTokens(tokens, retryResponse);
+
+			ChatPlan retryPlan = parsePlan(retryResponse.getContent());
+
+			if (retryPlan == null || StringUtil.isEmpty(retryPlan.getSql()))
+				break;
+
+			plan = retryPlan;
+			sql = plan.getSql().trim();
+			sqlError = checkGeneratedSql(request.getSchemaId(), sql);
+		}
+
+		if (sqlError != null)
+			return failure("SQL未通过校验：" + sqlError, startTime, tokens);
 
 		actualListener.onSql(sql);
 
@@ -419,7 +480,8 @@ public class ChatAnalysisService
 		this.tableSelector.setAiClient(this.aiClient);
 		this.tableSelector.setPromptResources(this.promptResources);
 
-		return this.tableSelector.select(request.getProvider(), tables, request.getQuestion(), semantics);
+		return this.tableSelector.select(request.getProvider(), tables, request.getQuestion(), semantics,
+				SchemaProviderTexts.provider(this.schemaProvider, request.getSchemaId()), request.getSchemaId());
 	}
 
 	protected List<SemanticEntry> loadSemantics(String schemaId)
@@ -464,6 +526,43 @@ public class ChatAnalysisService
 		}
 
 		return statistics;
+	}
+
+	protected AiResponse requestPlan(ChatAnalysisRequest request, String dialectName, String schemaContext,
+			String historyBlock, List<SemanticEntry> semantics, String retryHint) throws AiRequestException
+	{
+		AiRequest aiRequest = buildPlanRequest(request, dialectName, schemaContext, historyBlock, semantics);
+
+		if (!StringUtil.isEmpty(retryHint))
+		{
+			aiRequest.setUserPrompt(aiRequest.getUserPrompt() + "\n\n上一次生成的SQL未通过校验：" + retryHint
+					+ "\n请仅修正该问题并重新输出完整JSON，不要附加解释。");
+		}
+
+		return this.aiClient.completeWithUsage(aiRequest);
+	}
+
+	/**
+	 * 检查模型生成的SQL。
+	 * <p>
+	 * 先做只读白名单校验，再做数据库预编译，提前发现字段不存在、表不存在等语义错误。
+	 * </p>
+	 *
+	 * @param schemaId
+	 * @param sql
+	 * @return 通过返回{@code null}，否则返回错误信息
+	 */
+	protected String checkGeneratedSql(String schemaId, String sql)
+	{
+		SqlValidation validation = this.readOnlySqlValidator.validate(sql, null);
+
+		if (!validation.isValid())
+			return validation.getInvalidMessage();
+
+		if (this.sqlPrecompileChecker == null)
+			return null;
+
+		return this.sqlPrecompileChecker.check(schemaId, sql);
 	}
 
 	protected AiRequest buildPlanRequest(ChatAnalysisRequest request, String dialectName, String schemaContext,

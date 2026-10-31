@@ -189,6 +189,7 @@ import org.datagear.web.ai.AiUsageService;
 import org.datagear.web.ai.InAppReportDeliveryChannel;
 import org.datagear.web.ai.AiDashboardSaveService;
 import org.datagear.web.ai.AiEvalRunner;
+import org.datagear.web.ai.AiTableTextIndex;
 import org.datagear.web.ai.AiUserConcurrencyLimiter;import org.datagear.web.ai.DtbsChartPluginProvider;
 import org.datagear.web.ai.DtbsSourceAiSqlExecutor;
 import org.datagear.web.ai.DtbsSourceSchemaProvider;
@@ -925,6 +926,7 @@ public class CoreConfigSupport implements ApplicationListener<ContextRefreshedEv
 		bean.setStatisticsProvider(this.aiSchemaProvider());
 		bean.setSemanticProvider(this.aiSemanticProvider());
 		bean.setTableSelector(this.aiAutoTableSelector());
+		bean.setSqlPrecompileChecker(this.aiSqlPrecompileChecker());
 
 		return bean;
 	}
@@ -1084,8 +1086,15 @@ public class CoreConfigSupport implements ApplicationListener<ContextRefreshedEv
 	public AutoTableSelector aiAutoTableSelector()
 	{
 		AutoTableSelector bean = new AutoTableSelector(this.aiClient());
+		bean.setTableTextIndex(this.aiTableTextIndex());
 
 		return bean;
+	}
+
+	@Bean
+	public AiTableTextIndex aiTableTextIndex()
+	{
+		return new AiTableTextIndex(this.aiSchemaProvider());
 	}
 
 	@Bean

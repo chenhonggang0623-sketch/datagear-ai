@@ -105,6 +105,136 @@ public class AutoTableSelectorTest
 	}
 
 	@Test
+	public void testNarrowCandidatesKeepsMatchedTables()
+	{
+		AutoTableSelector selector = new AutoTableSelector();
+
+		List<SimpleTable> tables = tables(150);
+
+		SimpleTable order = new SimpleTable("zzz_order", "TABLE");
+		order.setComment("订单");
+		tables.add(order);
+
+		List<SimpleTable> candidates = selector.narrowCandidates(tables, "订单", new java.util.HashMap<String, String>());
+
+		assertEquals(AutoTableSelector.MAX_CANDIDATES, candidates.size());
+		assertEquals("zzz_order", candidates.get(0).getName());
+	}
+
+	@Test
+	public void testColumnTextImprovesRecall()
+	{
+		AutoTableSelector selector = new AutoTableSelector();
+
+		List<SimpleTable> tables = tables(150);
+
+		SimpleTable hidden = new SimpleTable("t_hidden", "TABLE");
+		tables.add(hidden);
+
+		TableTextProvider textProvider = new TableTextProvider()
+		{
+			@Override
+			public java.util.Map<String, String> getTableTexts(List<String> tableNames)
+			{
+				java.util.Map<String, String> re = new java.util.HashMap<String, String>();
+
+				for (String tableName : tableNames)
+				{
+					if ("t_hidden".equals(tableName))
+						re.put(tableName, "order_amount 订单金额");
+				}
+
+				return re;
+			}
+		};
+
+		List<SimpleTable> candidates = selector.narrowCandidates(tables, "统计订单金额",
+				new java.util.HashMap<String, String>(), textProvider);
+
+		assertEquals("t_hidden", candidates.get(0).getName());
+	}
+
+	@Test
+	public void testTextIndexRecallsColumnOnlyTable()
+	{
+		AutoTableSelector selector = new AutoTableSelector();
+
+		List<SimpleTable> tables = tables(150);
+
+		SimpleTable hidden = new SimpleTable("t_hidden", "TABLE");
+		tables.add(hidden);
+
+		final java.util.Map<String, String> texts = new java.util.HashMap<String, String>();
+		final java.util.Map<String, List<String>> columns = new java.util.HashMap<String, List<String>>();
+
+		for (SimpleTable table : tables)
+			texts.put(table.getName(), table.getName());
+
+		texts.put("t_hidden", "t_hidden order_amount 订单金额");
+		columns.put("t_hidden", Arrays.asList("order_amount 订单金额", "status 状态"));
+
+		selector.setTableTextIndex(new TableTextIndex()
+		{
+			@Override
+			public java.util.Map<String, String> getTableTexts(String schemaId)
+			{
+				return texts;
+			}
+
+			@Override
+			public java.util.Map<String, List<String>> getTableColumns(String schemaId)
+			{
+				return columns;
+			}
+		});
+
+		TableSelectionResult trace = selector.selectWithTrace(provider(), tables, "统计订单金额", null, null, "s1");
+
+		assertEquals("t_hidden", trace.getCandidateTables().get(0));
+		assertTrue(trace.getCandidateTables().size() <= AutoTableSelector.MAX_CANDIDATES);
+	}
+
+	@Test
+	public void testModelPromptContainsColumnHints()
+	{
+		StubAiClient client = new StubAiClient("{\"tables\":[\"t_hidden\"]}");
+		AutoTableSelector selector = new AutoTableSelector(client);
+
+		List<SimpleTable> tables = tables(150);
+
+		SimpleTable hidden = new SimpleTable("t_hidden", "TABLE");
+		tables.add(hidden);
+
+		final java.util.Map<String, String> texts = new java.util.HashMap<String, String>();
+		final java.util.Map<String, List<String>> columns = new java.util.HashMap<String, List<String>>();
+
+		for (SimpleTable table : tables)
+			texts.put(table.getName(), table.getName());
+
+		texts.put("t_hidden", "t_hidden order_amount 订单金额");
+		columns.put("t_hidden", Arrays.asList("order_amount 订单金额"));
+
+		selector.setTableTextIndex(new TableTextIndex()
+		{
+			@Override
+			public java.util.Map<String, String> getTableTexts(String schemaId)
+			{
+				return texts;
+			}
+
+			@Override
+			public java.util.Map<String, List<String>> getTableColumns(String schemaId)
+			{
+				return columns;
+			}
+		});
+
+		selector.selectWithTrace(provider(), tables, "统计订单金额", null, null, "s1");
+
+		assertTrue(client.getLastRequest().getUserPrompt().contains("order_amount 订单金额"));
+	}
+
+	@Test
 	public void testEmptyRequirementNoCrash()
 	{
 		StubAiClient client = new StubAiClient("{}");

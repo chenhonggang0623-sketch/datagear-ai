@@ -18,6 +18,8 @@
 package org.datagear.ai.sql;
 
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * SQL生成结果。
@@ -40,6 +42,12 @@ public class SqlGenerationResult implements Serializable
 
 	/** 错误信息，成功时为{@code null} */
 	private String error = null;
+
+	/** 送模型的候选表，仅用于评测诊断 */
+	private List<String> candidateTables = new ArrayList<String>();
+
+	/** 模型选中的表，仅用于评测诊断 */
+	private List<String> selectedTables = new ArrayList<String>();
 
 	public SqlGenerationResult()
 	{
@@ -98,5 +106,25 @@ public class SqlGenerationResult implements Serializable
 	public void setError(String error)
 	{
 		this.error = error;
+	}
+
+	public List<String> getCandidateTables()
+	{
+		return candidateTables;
+	}
+
+	public void setCandidateTables(List<String> candidateTables)
+	{
+		this.candidateTables = candidateTables;
+	}
+
+	public List<String> getSelectedTables()
+	{
+		return selectedTables;
+	}
+
+	public void setSelectedTables(List<String> selectedTables)
+	{
+		this.selectedTables = selectedTables;
 	}
 }

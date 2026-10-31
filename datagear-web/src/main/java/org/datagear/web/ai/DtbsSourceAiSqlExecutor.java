@@ -32,7 +32,9 @@ import org.datagear.ai.sql.ReadOnlySelectSqlValidator;
 import org.datagear.ai.sql.SqlExecutionResult;
 import org.datagear.connection.ConnectionSource;
 import org.datagear.management.domain.DtbsSource;
+import org.datagear.management.domain.User;
 import org.datagear.management.service.DtbsSourceService;
+import org.datagear.management.service.PermissionDeniedException;
 import org.datagear.management.util.DtbsSourceConnectionSupport;
 import org.datagear.management.util.DtbsSourceSqlPermissionValidator;
 import org.datagear.util.JdbcUtil;
@@ -170,7 +172,7 @@ public class DtbsSourceAiSqlExecutor implements AiSqlExecutor
 
 		try
 		{
-			return doExecute(schemaId, sql, maxRows, timeoutSeconds, startTime);
+			return doExecute(userId, schemaId, sql, maxRows, timeoutSeconds, startTime);
 		}
 		finally
 		{
@@ -178,13 +180,13 @@ public class DtbsSourceAiSqlExecutor implements AiSqlExecutor
 		}
 	}
 
-	protected SqlExecutionResult doExecute(String schemaId, String sql, int maxRows, int timeoutSeconds,
+	protected SqlExecutionResult doExecute(String userId, String schemaId, String sql, int maxRows, int timeoutSeconds,
 			long startTime)
 	{
 		if (StringUtil.isEmpty(sql))
 			return failure("SQL不能为空", startTime);
 
-		DtbsSource dtbsSource = getDtbsSource(schemaId);
+		DtbsSource dtbsSource = getDtbsSource(userId, schemaId);
 
 		if (dtbsSource == null)
 			return failure("数据源不存在", startTime);
@@ -221,12 +223,9 @@ public class DtbsSourceAiSqlExecutor implements AiSqlExecutor
 			st.setQueryTimeout(timeoutSeconds > 0 ? timeoutSeconds : DEFAULT_TIMEOUT_SECONDS);
 			st.setMaxRows(maxRows + 1);
 
-			boolean hasResultSet = st.execute(sql);
-
-			if (!hasResultSet)
-				return failure("SQL没有返回结果集", startTime);
-
-			rs = st.getResultSet();
+			// 已通过只读白名单，必定是单条SELECT/WITH，使用executeQuery；
+			// MySQL Connector/J 在只读连接上会错误拒绝Statement.execute()的WITH语句
+			rs = st.executeQuery(sql);
 
 			return readResult(rs, maxRows, startTime);
 		}
@@ -248,9 +247,22 @@ public class DtbsSourceAiSqlExecutor implements AiSqlExecutor
 	 * @param schemaId
 	 * @return
 	 */
-	protected DtbsSource getDtbsSource(String schemaId)
+	/**
+	 * 按用户加载数据源。
+	 * <p>
+	 * 必须带用户加载，否则实体的{@code dataPermission}为未加载状态，数据权限校验会拒绝执行。
+	 * </p>
+	 */
+	protected DtbsSource getDtbsSource(String userId, String schemaId)
 	{
-		return this.dtbsSourceService.getById(schemaId);
+		try
+		{
+			return this.dtbsSourceService.getById(new User(userId), schemaId);
+		}
+		catch (PermissionDeniedException e)
+		{
+			return null;
+		}
 	}
 
 	public SqlExecutionResult readResult(ResultSet rs, int maxRows, long startTime) throws SQLException
