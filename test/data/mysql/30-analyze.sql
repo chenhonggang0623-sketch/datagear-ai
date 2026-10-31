@@ -1,0 +1,10 @@
+ANALYZE TABLE `customers`;
+ANALYZE TABLE `suppliers`;
+ANALYZE TABLE `stores`;
+ANALYZE TABLE `products`;
+ANALYZE TABLE `orders`;
+ANALYZE TABLE `order_items`;
+ANALYZE TABLE `payments`;
+ANALYZE TABLE `shipments`;
+ANALYZE TABLE `returns`;
+ANALYZE TABLE `inventory`;

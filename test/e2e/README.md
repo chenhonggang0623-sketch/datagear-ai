@@ -72,3 +72,53 @@ node test/e2e/ai-chat.e2e.mjs
 | `DG_PASSWORD` | `admin` | 登录密码 |
 | `DG_DATASOURCE_ID` | 空 | 指定数据源 ID；缺省按标题 `SQLite-E2E` 查找 |
 | `DG_QUESTION` | `按区域统计订单金额` | 提问内容 |
+
+## 外接真实数据源（MySQL / PostgreSQL 容器）
+
+仿真零售库的搭建与数据说明见 [test/data/README.md](../data/README.md)。
+
+```bash
+docker compose up -d                                  # 两库就绪
+./start.sh --with-db --disable-login-check-code       # 启动应用与数据库
+node test/data/seed-datasource.mjs                    # 上传 driver、建数据源
+
+node test/e2e/real-datasource.e2e.mjs                 # MySQL 数据源
+DG_DATASOURCE_TITLE=PostgreSQL-Docker node test/e2e/real-datasource.e2e.mjs
+test/e2e/run-all.sh                                   # 汇总：两方言 + AI 工作台
+```
+
+### 验证内容
+
+- 通过上传的 JDBC driver 连接真实库
+- 10 张业务表全部识别，`orders` 表元数据字段齐全
+- JOIN + 中文条件 SQL 预览
+- `SELECT *` 通配符识别
+- 保存 SQL 数据集时字段与结果列同步
+- 含 `${}` 参数的 SQL 保存时保留提交字段
+
+### 环境变量
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `BASE_URL` | `http://localhost:50401` | 应用地址 |
+| `DG_USER` | `admin` | 登录账号 |
+| `DG_PASSWORD` | `admin` | 登录密码 |
+| `DG_DATASOURCE_ID` | 空 | 指定数据源 ID；缺省按标题查找 |
+| `DG_DATASOURCE_TITLE` | `MySQL-Docker` | 按标题查找的数据源 |
+| `DG_AI` | 空 | 设为 `1` 时追加 AI 工作台会话用例 |
+
+### 与仿真库配合使用现有用例
+
+`dataset-fields.e2e.mjs` 默认按 4 列断言 `SELECT *`，换成 7 列的仿真 `customers` 表时需显式传入：
+
+```bash
+DG_DATASOURCE_ID=<mysql-id> DG_TABLE=customers \
+DG_STAR_FIELDS="ID,NAME,REGION,LEVEL,CITY,PHONE,CREATED_AT" \
+node test/e2e/dataset-fields.e2e.mjs
+```
+
+### 方言差异
+
+仿真库的 PostgreSQL 分支使用带引号的大写标识符（与 `eval/schema/postgresql.sql` 一致），
+所以 PG 数据源上的 SQL 需要引用列名（`"ID"`、`"AMOUNT"`）；`real-datasource.e2e.mjs` 会依据数据源 URL 自动切换引用方式。
+`dataset-fields.e2e.mjs` 的 SQL 不含引用，仅适用于 MySQL 数据源。

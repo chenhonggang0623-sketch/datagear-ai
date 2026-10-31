@@ -16,6 +16,7 @@
  *   DG_PASSWORD     默认 admin
  *   DG_DATASOURCE_ID  可选，指定数据源 ID；缺省时按标题 SQLite-E2E 查找
  *   DG_TABLE        默认 customers
+ *   DG_STAR_FIELDS  SELECT * 的期望列，逗号分隔，默认 ID,NAME,REGION,LEVEL
  */
 
 const BASE_URL = process.env.BASE_URL || 'http://localhost:50401';
@@ -23,6 +24,8 @@ const USER = process.env.DG_USER || 'admin';
 const PASSWORD = process.env.DG_PASSWORD || 'admin';
 const TABLE = process.env.DG_TABLE || 'customers';
 const LOWER_FIELDS = process.env.DG_LOWER_FIELDS === '1';
+// SELECT * 的期望列，默认对应 SQLite-E2E 演示库；换成仿真零售库时可用 DG_STAR_FIELDS 覆盖
+const STAR_FIELDS = (process.env.DG_STAR_FIELDS || 'ID,NAME,REGION,LEVEL').split(',').map(s => s.trim());
 
 let sessionCookie = '';
 const createdDataSetIds = [];
@@ -185,7 +188,7 @@ async function testPreviewSelectStar(dtbsSourceId)
 	const result = await previewSql(sql, dtbsSourceId);
 
 	log('预览：SELECT * 返回全部列并提示通配符',
-		assertSame(fieldNames(result.fields), expected(['ID', 'NAME', 'REGION', 'LEVEL'])) && result.selectWildcard === true,
+		assertSame(fieldNames(result.fields), expected(STAR_FIELDS)) && result.selectWildcard === true,
 		JSON.stringify(fieldNames(result.fields)) + ', selectWildcard=' + result.selectWildcard);
 }
 
@@ -218,7 +221,7 @@ async function testSaveSelectStar(dtbsSourceId)
 		createdDataSetIds.push(res.data.id);
 
 	log('保存：SELECT * 同步全部结果列',
-		res.type === 'SUCCESS' && assertSame(fieldNames(res.data.fields), expected(['ID', 'NAME', 'REGION', 'LEVEL'])),
+		res.type === 'SUCCESS' && assertSame(fieldNames(res.data.fields), expected(STAR_FIELDS)),
 		res.type === 'SUCCESS' ? JSON.stringify(fieldNames(res.data.fields)) : res.message);
 }
 

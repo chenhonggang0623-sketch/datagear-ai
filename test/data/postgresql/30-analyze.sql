@@ -1,0 +1,10 @@
+ANALYZE "customers";
+ANALYZE "suppliers";
+ANALYZE "stores";
+ANALYZE "products";
+ANALYZE "orders";
+ANALYZE "order_items";
+ANALYZE "payments";
+ANALYZE "shipments";
+ANALYZE "returns";
+ANALYZE "inventory";

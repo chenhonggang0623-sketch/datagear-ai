@@ -5,7 +5,8 @@
 # 自动检测并准备：JDK 17、Maven、应用包，然后启动应用。
 # 用法：
 #   ./start.sh [--port 50401] [--home ~/.datagear-ai] [--jdk-home DIR]
-#              [--with-mysql] [--build] [--offline]
+#              [--with-db] [--with-mysql] [--disable-login-check-code]
+#              [--build] [--offline]
 #
 
 set -e
@@ -15,7 +16,9 @@ RUNTIME_DIR="$APP_HOME/.runtime"
 DG_HOME="$HOME/.datagear-ai"
 PORT=50401
 JDK_HOME_OPT=""
+WITH_DB=0
 WITH_MYSQL=0
+DISABLE_LOGIN_CHECK_CODE=0
 FORCE_BUILD=0
 OFFLINE=0
 
@@ -24,11 +27,13 @@ while [ $# -gt 0 ]; do
 		--port) PORT="$2"; shift 2 ;;
 		--home) DG_HOME="$2"; shift 2 ;;
 		--jdk-home) JDK_HOME_OPT="$2"; shift 2 ;;
+		--with-db) WITH_DB=1; shift ;;
 		--with-mysql) WITH_MYSQL=1; shift ;;
+		--disable-login-check-code) DISABLE_LOGIN_CHECK_CODE=1; shift ;;
 		--build) FORCE_BUILD=1; shift ;;
 		--offline) OFFLINE=1; shift ;;
 		-h|--help)
-			echo "usage: ./start.sh [--port PORT] [--home DIR] [--jdk-home DIR] [--with-mysql] [--build] [--offline]"
+			echo "usage: ./start.sh [--port PORT] [--home DIR] [--jdk-home DIR] [--with-db] [--with-mysql] [--disable-login-check-code] [--build] [--offline]"
 			exit 0 ;;
 		*) echo "unknown option: $1"; exit 1 ;;
 	esac
@@ -230,9 +235,34 @@ if [ ! -f "$JAR_PATH" ]; then
 	echo "[start] 应用包不存在：$JAR_PATH"; exit 1
 fi
 
-#--------------------------------------------------------------- MySQL（可选）
+#--------------------------------------------------------------- 测试数据库（可选）
 
-if [ "$WITH_MYSQL" -eq 1 ]; then
+if [ "$WITH_DB" -eq 1 ]; then
+	if ! command -v docker >/dev/null 2>&1; then
+		echo "[start] 未检测到 docker，跳过测试数据库"
+	elif ! docker compose version >/dev/null 2>&1; then
+		echo "[start] 未检测到 docker compose，跳过测试数据库"
+	else
+		echo "[start] 启动测试数据库（MySQL + PostgreSQL）..."
+		docker compose -f "$APP_HOME/docker-compose.yml" --project-directory "$APP_HOME" up -d
+
+		i=0
+		while [ $i -lt 60 ]; do
+			healthy=$(docker compose -f "$APP_HOME/docker-compose.yml" --project-directory "$APP_HOME" \
+				ps --format '{{.Health}}' 2>/dev/null | grep -c '^healthy$' || true)
+			if [ "$healthy" -ge 2 ]; then
+				echo "[start] 测试数据库已就绪"
+				break
+			fi
+			sleep 3
+			i=$((i + 1))
+		done
+
+		if [ "$i" -ge 60 ]; then
+			echo "[start] 测试数据库未在 3 分钟内就绪，请执行 docker compose logs 查看"
+		fi
+	fi
+elif [ "$WITH_MYSQL" -eq 1 ]; then
 	if ! command -v docker >/dev/null 2>&1; then
 		echo "[start] 未检测到 docker，跳过 MySQL"
 	elif docker ps -a --format '{{.Names}}' | grep -q '^dg-mysql$'; then
@@ -256,7 +286,12 @@ if [ -f "$PID_FILE" ]; then
 fi
 
 echo "[start] 正在启动..."
-nohup "$JAVA_CMD" -jar "$JAR_PATH" --DATAGEAR_HOME="$DG_HOME" --server.port="$PORT" \
+EXTRA_ARGS=""
+if [ "$DISABLE_LOGIN_CHECK_CODE" -eq 1 ]; then
+	EXTRA_ARGS="--disableLoginCheckCode=true"
+fi
+
+nohup "$JAVA_CMD" -jar "$JAR_PATH" --DATAGEAR_HOME="$DG_HOME" --server.port="$PORT" $EXTRA_ARGS \
 	>"$LOG_FILE" 2>&1 &
 APP_PID=$!
 echo "$APP_PID" > "$PID_FILE"

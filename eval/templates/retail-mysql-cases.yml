@@ -1,0 +1,93 @@
+# AI 生成评测用例（仿真零售库 · MySQL）
+#
+# 模板：由 test/data/seed-datasource.mjs 回填数据源 ID 后写入 eval/generated/retail-mysql-cases.yml。
+# 直接运行：
+#   DATAGEAR_HOME=~/.datagear-ai eval/run-eval.sh eval/generated/retail-mysql-cases.yml
+#
+# 数据见 test/data/generator/generate.mjs，库 dg_demo。
+
+dialect: mysql
+
+thresholds:
+  valid: 100
+  executable: 90
+  tablesHit: 85
+  fieldsHit: 80
+  rows: 80
+  recall40: 95
+  recall8: 85
+
+cases:
+  - name: 各区域已支付订单金额
+    dtbsSourceId: "__DTBS_SOURCE_ID__"
+    requirement: 按客户所属区域统计已支付订单的总金额，并按金额倒序排列
+    expectTables: [customers, orders]
+    expectFields: [REGION, AMOUNT]
+
+  - name: 2025年3月各区域订单金额
+    dtbsSourceId: "__DTBS_SOURCE_ID__"
+    requirement: 按客户所属区域统计2025年3月的已支付订单金额
+    expectTables: [customers, orders]
+    expectFields: [REGION, AMOUNT, ORDER_DATE]
+
+  - name: 商品分类销售额
+    dtbsSourceId: "__DTBS_SOURCE_ID__"
+    requirement: 按商品分类统计订单明细的销售额合计
+    expectTables: [order_items, products]
+    expectFields: [CATEGORY, AMOUNT]
+
+  - name: 客户等级数量分布
+    dtbsSourceId: "__DTBS_SOURCE_ID__"
+    requirement: 统计每个客户等级的客户数量，等级为空的客户单独统计
+    expectTables: [customers]
+    expectFields: [LEVEL]
+
+  - name: 退货原因占比
+    dtbsSourceId: "__DTBS_SOURCE_ID__"
+    requirement: 统计各退货原因出现的次数，并按次数倒序
+    expectTables: [returns]
+    expectFields: [REASON]
+
+  - name: 缺货门店商品
+    dtbsSourceId: "__DTBS_SOURCE_ID__"
+    requirement: 列出库存数量为0的门店和商品名称
+    expectTables: [inventory, stores, products]
+    expectFields: [STORE_NAME, PRODUCT_NAME, STOCK_QTY]
+
+  - name: 各下单渠道订单数
+    dtbsSourceId: "__DTBS_SOURCE_ID__"
+    requirement: 统计每种下单渠道的订单数量
+    expectTables: [orders]
+    expectFields: [CHANNEL]
+
+  - name: 订单金额前10的客户
+    dtbsSourceId: "__DTBS_SOURCE_ID__"
+    requirement: 找出已支付订单总金额最高的10个客户，显示客户名称和总金额
+    expectTables: [customers, orders]
+    expectFields: [NAME, AMOUNT]
+
+  - name: 支付方式分布
+    dtbsSourceId: "__DTBS_SOURCE_ID__"
+    requirement: 统计每种支付方式的成功支付笔数和支付金额合计
+    expectTables: [payments]
+    expectFields: [PAY_METHOD, PAID_AMOUNT]
+
+  - name: 供应商供货商品数
+    dtbsSourceId: "__DTBS_SOURCE_ID__"
+    requirement: 统计每个供应商提供的商品数量，并显示供应商名称
+    expectTables: [suppliers, products]
+    expectFields: [SUPPLIER_NAME]
+
+  - name: 工作台-区域订单结论
+    type: chat
+    dtbsSourceId: "__DTBS_SOURCE_ID__"
+    requirement: 按客户所属区域统计已支付订单金额，并说明金额最高的区域
+    expectTables: [customers, orders]
+    expectFields: [REGION, AMOUNT]
+
+  - name: 工作台-退货原因结论
+    type: chat
+    dtbsSourceId: "__DTBS_SOURCE_ID__"
+    requirement: 统计退货原因分布并给出主要退货原因
+    expectTables: [returns]
+    expectFields: [REASON]
