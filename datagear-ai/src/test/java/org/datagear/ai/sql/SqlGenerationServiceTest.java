@@ -230,6 +230,122 @@ public class SqlGenerationServiceTest
 		assertEquals(0, records.size());
 	}
 
+	@Test
+	public void testGenerateIncludesHistoryBlock()
+	{
+		StubAiClient client = new StubAiClient("SELECT id FROM t_order");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+
+		List<SqlHistoryMessage> history = Arrays.asList(
+				new SqlHistoryMessage(SqlHistoryMessage.ROLE_USER, "按月统计订单", null),
+				new SqlHistoryMessage(SqlHistoryMessage.ROLE_ASSISTANT, null, "SELECT id FROM t_order"));
+
+		SqlGenerationResult result = service.generate(provider(), "u1", "s1", Arrays.asList("t_order"), "改成按季度",
+				history);
+
+		assertTrue(result.isSuccess());
+
+		String prompt = client.getLastRequest().getUserPrompt();
+		assertTrue(prompt.contains("## 历史对话"));
+		assertTrue(prompt.contains("按月统计订单"));
+		assertTrue(prompt.contains("SELECT id FROM t_order"));
+
+		int historyIndex = prompt.indexOf("## 历史对话");
+		int requirementIndex = prompt.lastIndexOf("需求：改成按季度");
+		assertTrue(historyIndex > -1);
+		assertTrue(requirementIndex > historyIndex);
+	}
+
+	@Test
+	public void testGenerateCompressesOldHistory()
+	{
+		StubAiClient client = new StubAiClient("SELECT id FROM t_order");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+
+		StringBuilder oldRequirement = new StringBuilder();
+
+		for (int i = 0; i < 500; i++)
+			oldRequirement.append('甲');
+
+		List<SqlHistoryMessage> history = new ArrayList<SqlHistoryMessage>();
+		history.add(new SqlHistoryMessage(SqlHistoryMessage.ROLE_USER, oldRequirement.toString(), null));
+		history.add(new SqlHistoryMessage(SqlHistoryMessage.ROLE_ASSISTANT, null, "SELECT old_secret FROM t_order"));
+		history.add(new SqlHistoryMessage(SqlHistoryMessage.ROLE_USER, "第二轮需求", null));
+		history.add(new SqlHistoryMessage(SqlHistoryMessage.ROLE_ASSISTANT, null, "SELECT round2 FROM t_order"));
+		history.add(new SqlHistoryMessage(SqlHistoryMessage.ROLE_USER, "第三轮需求", null));
+		history.add(new SqlHistoryMessage(SqlHistoryMessage.ROLE_ASSISTANT, null, "SELECT round3 FROM t_order"));
+		history.add(new SqlHistoryMessage(SqlHistoryMessage.ROLE_USER, "第四轮需求", null));
+		history.add(new SqlHistoryMessage(SqlHistoryMessage.ROLE_ASSISTANT, null, "SELECT round4 FROM t_order"));
+
+		SqlGenerationResult result = service.generate(provider(), "u1", "s1", Arrays.asList("t_order"), "当前需求",
+				history);
+
+		assertTrue(result.isSuccess());
+
+		String prompt = client.getLastRequest().getUserPrompt();
+		assertTrue(prompt.contains("## 更早对话"));
+		assertTrue(prompt.contains(oldRequirement.substring(0, 200)));
+		assertFalse(prompt.contains(oldRequirement.toString()));
+		assertFalse(prompt.contains("SELECT old_secret"));
+		assertTrue(prompt.contains("第二轮需求"));
+		assertTrue(prompt.contains("SELECT round2"));
+		assertTrue(prompt.contains("SELECT round4"));
+	}
+
+	@Test
+	public void testGenerateHistoryTooLongRejected()
+	{
+		StubAiClient client = new StubAiClient("SELECT id FROM t_order");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+
+		List<SqlHistoryMessage> history = new ArrayList<SqlHistoryMessage>();
+
+		for (int i = 0; i < 21; i++)
+			history.add(new SqlHistoryMessage(SqlHistoryMessage.ROLE_USER, "需求" + i, null));
+
+		SqlGenerationResult result = service.generate(provider(), "u1", "s1", Arrays.asList("t_order"), "查询订单",
+				history);
+
+		assertFalse(result.isSuccess());
+		assertTrue(result.getError().contains("历史对话过长"));
+		assertEquals(0, client.getCallCount());
+		assertEquals(0, records.size());
+	}
+
+	@Test
+	public void testGenerateFailureReturnsSelectedTables()
+	{
+		StubAiClient client = new StubAiClient("DELETE FROM t_order", "DROP TABLE t_order");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+
+		SqlGenerationResult result = service.generate(provider(), "u1", "s1", Arrays.asList("t_order"), "查询订单");
+
+		assertFalse(result.isSuccess());
+		assertEquals(Arrays.asList("t_order"), result.getSelectedTables());
+	}
+
+	@Test
+	public void testGenerateFailureReturnsFailedSql()
+	{
+		StubAiClient client = new StubAiClient("DELETE FROM t_order", "DROP TABLE t_order");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+
+		SqlGenerationResult result = service.generate(provider(), "u1", "s1", Arrays.asList("t_order"), "查询订单");
+
+		assertFalse(result.isSuccess());
+		assertEquals("DROP TABLE t_order", result.getFailedSql());
+	}
+
 	protected SqlGenerationService newService(AiClient client, List<AiGenRecordEntity> records)
 	{
 		SqlGenerationService service = new SqlGenerationService();

@@ -43,6 +43,9 @@ public class SqlGenerationResult implements Serializable
 	/** 错误信息，成功时为{@code null} */
 	private String error = null;
 
+	/** 失败前最后一次模型输出的SQL，仅失败时有值 */
+	private String failedSql = null;
+
 	/** 送模型的候选表，仅用于评测诊断 */
 	private List<String> candidateTables = new ArrayList<String>();
 
@@ -106,6 +109,16 @@ public class SqlGenerationResult implements Serializable
 	public void setError(String error)
 	{
 		this.error = error;
+	}
+
+	public String getFailedSql()
+	{
+		return failedSql;
+	}
+
+	public void setFailedSql(String failedSql)
+	{
+		this.failedSql = failedSql;
 	}
 
 	public List<String> getCandidateTables()

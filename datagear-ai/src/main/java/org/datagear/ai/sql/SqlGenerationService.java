@@ -69,6 +69,25 @@ public class SqlGenerationService
 	/** 需求描述最大长度 */
 	public static final int MAX_REQUIREMENT_LENGTH = 2000;
 
+	/** 历史消息最大条数 */
+	public static final int MAX_HISTORY_MESSAGES = 20;
+
+	/** 原文保留的历史消息条数 */
+	public static final int HISTORY_RAW_MESSAGES = 6;
+
+	/** 历史消息单条最大长度 */
+	public static final int HISTORY_MESSAGE_MAX_LENGTH = 1000;
+
+	/** 历史块总长度上限 */
+	public static final int HISTORY_TOTAL_MAX_LENGTH = 6000;
+
+	/** 更早历史中用户需求保留的最大长度 */
+	public static final int EARLIER_REQUIREMENT_MAX_LENGTH = 200;
+
+	protected static final String HISTORY_BLOCK_HEADER = "## 历史对话";
+
+	protected static final String EARLIER_HISTORY_HEADER = "## 更早对话";
+
 	protected static final String SQL_FENCE = "```";
 
 	protected static final String RETRY_HINT = "\n\n上一次生成的SQL未通过校验，原因：${reason}。\n请修正后重新输出SQL，只输出一条SELECT或WITH语句，不要输出解释。";
@@ -238,7 +257,7 @@ public class SqlGenerationService
 	public SqlGenerationResult generate(AiProviderEntity provider, String userId, String schemaId,
 			List<String> tableNames, String requirement)
 	{
-		return generate(provider, userId, schemaId, tableNames, requirement, true);
+		return generate(provider, userId, schemaId, tableNames, requirement, new ArrayList<SqlHistoryMessage>(), true);
 	}
 
 	/**
@@ -254,12 +273,44 @@ public class SqlGenerationService
 	 *            参与生成的表，为空时自动选择
 	 * @param requirement
 	 *            需求描述
+	 * @param history
+	 *            历史对话，为空时按首轮生成
+	 * @return
+	 */
+	public SqlGenerationResult generate(AiProviderEntity provider, String userId, String schemaId,
+			List<String> tableNames, String requirement, List<SqlHistoryMessage> history)
+	{
+		return generate(provider, userId, schemaId, tableNames, requirement, history, true);
+	}
+
+	public SqlGenerationResult generate(AiProviderEntity provider, String userId, String schemaId,
+			List<String> tableNames, String requirement, boolean rateLimit)
+	{
+		return generate(provider, userId, schemaId, tableNames, requirement, new ArrayList<SqlHistoryMessage>(),
+				rateLimit);
+	}
+
+	/**
+	 * 生成报表SQL。
+	 *
+	 * @param provider
+	 *            模型配置
+	 * @param userId
+	 *            用户ID
+	 * @param schemaId
+	 *            数据源ID
+	 * @param tableNames
+	 *            参与生成的表，为空时自动选择
+	 * @param requirement
+	 *            需求描述
+	 * @param history
+	 *            历史对话，为空时按首轮生成
 	 * @param rateLimit
 	 *            是否应用用户调用频次限制，评测等批量任务应传{@code false}
 	 * @return
 	 */
 	public SqlGenerationResult generate(AiProviderEntity provider, String userId, String schemaId,
-			List<String> tableNames, String requirement, boolean rateLimit)
+			List<String> tableNames, String requirement, List<SqlHistoryMessage> history, boolean rateLimit)
 	{
 		if (provider == null)
 			return new SqlGenerationResult("未配置可用的AI模型");
@@ -275,6 +326,12 @@ public class SqlGenerationService
 
 		if (requirement.length() > MAX_REQUIREMENT_LENGTH)
 			return new SqlGenerationResult("需求描述不能超过" + MAX_REQUIREMENT_LENGTH + "个字符");
+
+		if (history == null)
+			history = new ArrayList<SqlHistoryMessage>();
+
+		if (history.size() > MAX_HISTORY_MESSAGES)
+			return new SqlGenerationResult("历史对话过长");
 
 		if (rateLimit && !StringUtil.isEmpty(userId) && !this.rateLimiter.tryAcquire(userId))
 			return new SqlGenerationResult("调用过于频繁，请稍后再试");
@@ -315,8 +372,10 @@ public class SqlGenerationService
 
 		String systemPrompt = buildSystemPrompt(dialectName);
 
+		String historyBlock = buildHistoryBlock(history);
+
 		String baseUserPrompt = buildUserPrompt(schemaContext, requirement,
-				buildExampleBlock(requirement, semantics));
+				buildExampleBlock(requirement, semantics), historyBlock);
 
 		AiRequest request = new AiRequest(provider.getBaseUrl(), provider.getApiKey(), provider.getModel(),
 				systemPrompt, baseUserPrompt);
@@ -339,7 +398,7 @@ public class SqlGenerationService
 			catch (AiRequestException e)
 			{
 				return saveFailure(provider, userId, schemaId, requirement, schemaContext, dialectName, null,
-						e.getMessage(), startTime);
+						e.getMessage(), selection, startTime);
 			}
 
 			lastOutput = output;
@@ -370,7 +429,7 @@ public class SqlGenerationService
 		}
 
 		return saveFailure(provider, userId, schemaId, requirement, schemaContext, dialectName, lastOutput, lastError,
-				startTime);
+				selection, startTime);
 	}
 
 	/**
@@ -521,6 +580,12 @@ public class SqlGenerationService
 
 	protected String buildUserPrompt(String schemaContext, String requirement, String exampleBlock)
 	{
+		return buildUserPrompt(schemaContext, requirement, exampleBlock, "");
+	}
+
+	protected String buildUserPrompt(String schemaContext, String requirement, String exampleBlock,
+			String historyBlock)
+	{
 		String schemaBlock = this.promptResources
 				.format(this.promptResources.getSqlSchemaBlock(), java.util.Collections.singletonMap("schema",
 						schemaContext));
@@ -531,9 +596,131 @@ public class SqlGenerationService
 		if (!StringUtil.isEmpty(exampleBlock))
 			sb.append("\n\n").append(exampleBlock);
 
+		if (!StringUtil.isEmpty(historyBlock))
+			sb.append("\n\n").append(historyBlock);
+
 		sb.append("\n\n需求：").append(requirement);
 
 		return sb.toString();
+	}
+
+	/**
+	 * 构建历史对话块。
+	 * <p>
+	 * 最近 {@linkplain #HISTORY_RAW_MESSAGES} 条保留原文，更早的用户需求截断后保留，SQL丢弃；
+	 * 总长度受 {@linkplain #HISTORY_TOTAL_MAX_LENGTH} 限制。
+	 * </p>
+	 *
+	 * @param history
+	 * @return 无有效消息时返回空字符串
+	 */
+	protected String buildHistoryBlock(List<SqlHistoryMessage> history)
+	{
+		if (history == null || history.isEmpty())
+			return "";
+
+		List<SqlHistoryMessage> messages = new ArrayList<SqlHistoryMessage>();
+
+		for (SqlHistoryMessage message : history)
+		{
+			if (message == null)
+				continue;
+
+			String role = (message.getRole() == null ? "" : message.getRole().trim());
+
+			if (!SqlHistoryMessage.ROLE_USER.equals(role) && !SqlHistoryMessage.ROLE_ASSISTANT.equals(role))
+				continue;
+
+			if (StringUtil.isEmpty(message.getContent()) && StringUtil.isEmpty(message.getSql()))
+				continue;
+
+			messages.add(message);
+		}
+
+		if (messages.isEmpty())
+			return "";
+
+		int rawStart = Math.max(0, messages.size() - HISTORY_RAW_MESSAGES);
+
+		StringBuilder sb = new StringBuilder();
+		StringBuilder earlier = new StringBuilder();
+
+		for (int i = 0; i < rawStart; i++)
+		{
+			SqlHistoryMessage message = messages.get(i);
+
+			if (!SqlHistoryMessage.ROLE_USER.equals(message.getRole().trim())
+					|| StringUtil.isEmpty(message.getContent()))
+				continue;
+
+			earlier.append("用户：").append(truncateHistory(message.getContent(), EARLIER_REQUIREMENT_MAX_LENGTH))
+					.append("\n");
+		}
+
+		if (earlier.length() > 0)
+			sb.append(EARLIER_HISTORY_HEADER).append("\n").append(earlier).append("\n");
+
+		List<String> recentLines = new ArrayList<String>();
+		int remaining = HISTORY_TOTAL_MAX_LENGTH - sb.length() - HISTORY_BLOCK_HEADER.length() - 1;
+
+		for (int i = messages.size() - 1; i >= rawStart; i--)
+		{
+			String line = buildHistoryLine(messages.get(i));
+
+			if (line == null)
+				continue;
+
+			if (line.length() + 1 > remaining)
+				break;
+
+			recentLines.add(line);
+			remaining -= (line.length() + 1);
+		}
+
+		if (recentLines.isEmpty() && earlier.length() == 0)
+			return "";
+
+		sb.append(HISTORY_BLOCK_HEADER).append("\n");
+
+		for (int i = recentLines.size() - 1; i >= 0; i--)
+			sb.append(recentLines.get(i)).append("\n");
+
+		return sb.toString().trim();
+	}
+
+	protected String buildHistoryLine(SqlHistoryMessage message)
+	{
+		boolean user = SqlHistoryMessage.ROLE_USER.equals(message.getRole().trim());
+
+		if (user)
+		{
+			return (StringUtil.isEmpty(message.getContent()) ? null
+					: "用户：" + truncateHistory(message.getContent(), HISTORY_MESSAGE_MAX_LENGTH));
+		}
+
+		StringBuilder sb = new StringBuilder();
+
+		if (!StringUtil.isEmpty(message.getSql()))
+			sb.append("SQL：").append(truncateHistory(message.getSql(), HISTORY_MESSAGE_MAX_LENGTH));
+
+		if (!StringUtil.isEmpty(message.getContent()))
+		{
+			if (sb.length() > 0)
+				sb.append("\n");
+
+			sb.append(StringUtil.isEmpty(message.getSql()) ? "说明：" : "失败原因：")
+					.append(truncateHistory(message.getContent(), HISTORY_MESSAGE_MAX_LENGTH));
+		}
+
+		return (sb.length() == 0 ? null : sb.toString());
+	}
+
+	protected String truncateHistory(String text, int maxLength)
+	{
+		if (text == null || text.length() <= maxLength)
+			return text;
+
+		return text.substring(0, maxLength);
 	}
 
 	protected String retryHint(String lastError)
@@ -591,7 +778,8 @@ public class SqlGenerationService
 	}
 
 	protected SqlGenerationResult saveFailure(AiProviderEntity provider, String userId, String schemaId,
-			String requirement, String schemaContext, String dialectName, String output, String error, long startTime)
+			String requirement, String schemaContext, String dialectName, String output, String error,
+			TableSelectionResult selection, long startTime)
 	{
 		AiGenRecordEntity record = buildRecord(provider, userId, schemaId, requirement, schemaContext, dialectName,
 				output, error, startTime);
@@ -599,6 +787,9 @@ public class SqlGenerationService
 
 		SqlGenerationResult result = new SqlGenerationResult(error == null ? "SQL生成失败" : error);
 		result.setRecordId(record.getId());
+		result.setFailedSql(StringUtil.isEmpty(output) ? null : extractSql(output));
+		result.setCandidateTables(selection.getCandidateTables());
+		result.setSelectedTables(selection.getSelectedTables());
 
 		return result;
 	}
