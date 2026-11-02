@@ -1087,5 +1087,23 @@ DG_DATASOURCE_ID=<mysql-id> node test/e2e/ai-closed-loop.e2e.mjs
 - 未发现阻断闭环的问题。
 - `GET /dv/{id}` 返回 302 到 `/dv/{id}/`，属 Spring MVC 尾部斜杠重定向；E2E 改为断言带斜杠 URL。
 - E2E 清理后站内通知无删除接口，历史通知保留；不影响功能，记为后续清理项。
-- 评测失败项 `column c.id does not exist` 仍存在，属模型输出质量，本次未处理。
+- 评测失败项 `column c.id does not exist` 已处理：PostgreSQL 方言提示补充别名限定字段的引号示例，校验失败回灌提示增加大小写与引号检查。
+
+### 模型限流加固（2026-11-02）
+
+- `AiClientRetry` 识别 HTTP 429，优先使用 `Retry-After`，否则按 5s/10s/20s 指数退避，最多 4 次；5xx 走原网络重试。
+- `AiRequestException` 增加 `statusCode`、`retryAfterMs`、`isRateLimited()`。
+- `OpenAiCompatibleClient` 解析状态码与 `Retry-After` 响应头。
+- 新增 `AiClientRetryTest` 4 项、`OpenAiCompatibleClientTest.testRateLimitStatus` 1 项。
+
+### 评测复跑（2026-11-02）
+
+```bash
+eval/run-eval.sh eval/generated/retail-postgresql-cases.yml
+```
+
+- 用例 12，全部通过；只读校验、可执行、表命中、字段命中、结果数据、结论非空均为 100%。
+- 平均耗时 5241 ms，阈值判定通过。
+- 报告：`eval/report/eval-20261102-202647.md`。
+
 
