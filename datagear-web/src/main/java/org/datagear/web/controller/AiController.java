@@ -414,7 +414,7 @@ public class AiController extends AbstractDtbsSourceConnController
 		User user = getCurrentUserNotAnonymous();
 
 		return this.sqlGenerationService.generate(provider, user.getId(), form.getDtbsSourceId(), form.getTables(),
-				form.getRequirement());
+				form.getRequirement(), form.getHistory());
 	}
 
 	@RequestMapping(value = "/sql/adopt", method = RequestMethod.POST, produces = CONTENT_TYPE_JSON)

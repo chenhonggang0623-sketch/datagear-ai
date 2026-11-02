@@ -88,6 +88,47 @@
 {
 	po.submitUrl = "/dataSet/"+po.submitAction;
 	po.previewUrl = "/dataSet/preview/${DataSetEntity.DATA_SET_TYPE_SQL}";
+	po.aiSqlXHR = null;
+
+	po.resetAiSqlState = function(pm)
+	{
+		if(po.aiSqlXHR)
+		{
+			try { po.aiSqlXHR.abort(); }
+			catch(e) {}
+
+			po.aiSqlXHR = null;
+		}
+
+		pm.aiSql.reqSeq++;
+		pm.aiSql.requirement = "";
+		pm.aiSql.history = [];
+		pm.aiSql.tables = [];
+		pm.aiSql.sql = "";
+		pm.aiSql.error = "";
+		pm.aiSql.generating = false;
+	};
+
+	po.acceptAiSqlResult = function(pm, result)
+	{
+		if(result && result.selectedTables && result.selectedTables.length > 0)
+			pm.aiSql.tables = result.selectedTables.slice();
+
+		if(result && result.success)
+		{
+			pm.aiSql.sql = result.sql;
+			pm.aiSql.history.push({ role: "ASSISTANT", sql: result.sql, content: null, recordId: result.recordId });
+		}
+		else
+		{
+			var error = (result && result.error ? result.error : "<@spring.message code='ai.sql.generateFailed' />");
+
+			pm.aiSql.error = error;
+			pm.aiSql.history.push({ role: "ASSISTANT", sql: (result && result.failedSql ? result.failedSql : null),
+					content: error, recordId: (result ? result.recordId : null) });
+		}
+	};
+
 	
 	po.inflatePreviewFingerprint = function(fingerprint, dataSet)
 	{
@@ -143,9 +184,12 @@
 		{
 			show: false,
 			requirement: "",
+			history: [],
+			tables: [],
 			sql: "",
 			error: "",
-			generating: false
+			generating: false,
+			reqSeq: 0
 		}
 	});
 
@@ -171,64 +215,93 @@
 				return;
 			}
 
-			pm.aiSql.error = "";
-			pm.aiSql.sql = "";
+			po.resetAiSqlState(pm);
 			pm.aiSql.show = true;
+		},
+		onResetAiSql: function()
+		{
+			po.resetAiSqlState(po.vuePageModel());
 		},
 		onGenerateAiSql: function()
 		{
 			var pm = po.vuePageModel();
 			var fm = po.vueFormModel();
+			var requirement = (pm.aiSql.requirement || "").trim();
 
-			if(!pm.aiSql.requirement)
+			if(!requirement)
 			{
 				$.tipWarn("<@spring.message code='ai.sql.requirementRequired' />");
 				return;
 			}
 
+			if(po.aiSqlXHR)
+			{
+				try { po.aiSqlXHR.abort(); }
+				catch(e) {}
+
+				po.aiSqlXHR = null;
+			}
+
+			var seq = ++pm.aiSql.reqSeq;
+			var history = pm.aiSql.history.map(function(msg)
+			{
+				return { role: msg.role, content: msg.content || null, sql: msg.sql || null };
+			});
+			var data =
+			{
+				dtbsSourceId: fm.dtbsCnFty.dtbsSource.id,
+				requirement: requirement,
+				history: history
+			};
+
+			if(pm.aiSql.tables.length > 0)
+				data.tables = pm.aiSql.tables.slice();
+
+			pm.aiSql.history.push({ role: "USER", content: requirement, sql: null });
+			pm.aiSql.requirement = "";
 			pm.aiSql.generating = true;
 			pm.aiSql.error = "";
-			pm.aiSql.sql = "";
 
-			po.ajax("/ai/sql/generate",
+			po.aiSqlXHR = $.ajax(po.concatContextPath("/ai/sql/generate"),
 			{
 				type: "POST",
 				contentType: "application/json",
 				dataType: "json",
-				data:
-				{
-					dtbsSourceId: fm.dtbsCnFty.dtbsSource.id,
-					requirement: pm.aiSql.requirement
-				},
+				data: data,
 				success: function(result)
 				{
-					if(result && result.success)
-					{
-						pm.aiSql.sql = result.sql;
-					}
-					else
-					{
-						pm.aiSql.error = (result && result.error ? result.error : "<@spring.message code='ai.sql.generateFailed' />");
-					}
+					if(seq !== pm.aiSql.reqSeq)
+						return;
+
+					po.acceptAiSqlResult(pm, result);
 				},
-				error: function()
+				error: function(xhr, status)
 				{
+					if(seq !== pm.aiSql.reqSeq || status === "abort")
+						return;
+
+					pm.aiSql.history.pop();
+					pm.aiSql.requirement = requirement;
 					pm.aiSql.error = "<@spring.message code='ai.sql.generateFailed' />";
 				},
 				complete: function()
 				{
-					pm.aiSql.generating = false;
+					if(seq === pm.aiSql.reqSeq)
+					{
+						pm.aiSql.generating = false;
+						po.aiSqlXHR = null;
+					}
 				}
 			});
 		},
-		onApplyAiSql: function()
+		onApplyAiSql: function(sql)
 		{
 			var pm = po.vuePageModel();
 
-			if(!pm.aiSql.sql)
+			if(typeof sql !== "string" || !sql)
 				return;
 
-			po.setCodeText(po.codeEditor, pm.aiSql.sql);
+			po.setCodeText(po.codeEditor, sql);
 			pm.aiSql.show = false;
 		}
 	});

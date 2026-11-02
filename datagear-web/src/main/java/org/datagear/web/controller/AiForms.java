@@ -22,6 +22,7 @@ import java.util.List;
 import org.datagear.ai.dashboard.DashboardPlan;
 import org.datagear.ai.file.FileColumn;
 import org.datagear.ai.schema.SemanticEntry;
+import org.datagear.ai.sql.SqlHistoryMessage;
 
 /**
  * AI功能表单类。
@@ -500,6 +501,9 @@ public static class AiSqlGenerateForm
 	/** 需求描述 */
 	private String requirement;
 
+	/** 历史对话 */
+	private List<SqlHistoryMessage> history;
+
 	public AiSqlGenerateForm()
 	{
 		super();
@@ -543,6 +547,16 @@ public static class AiSqlGenerateForm
 	public void setRequirement(String requirement)
 	{
 		this.requirement = requirement;
+	}
+
+	public List<SqlHistoryMessage> getHistory()
+	{
+		return history;
+	}
+
+	public void setHistory(List<SqlHistoryMessage> history)
+	{
+		this.history = history;
 	}
 }
 

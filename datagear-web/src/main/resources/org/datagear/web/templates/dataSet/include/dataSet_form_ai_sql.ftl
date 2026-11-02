@@ -34,14 +34,45 @@
 					</div>
 				</div>
 				<div class="flex justify-content-center gap-2 py-2">
-					<p-button type="button" label="<@spring.message code='ai.sql.generate' />"
+					<p-button type="button"
+						:label="pm.aiSql.history.length > 0 ? '<@spring.message code='ai.sql.followup' />' : '<@spring.message code='ai.sql.generate' />'"
 						:loading="pm.aiSql.generating" :disabled="pm.aiSql.generating"
 						@click="onGenerateAiSql">
+					</p-button>
+					<p-button type="button" label="<@spring.message code='ai.sql.reset' />"
+						class="p-button-secondary p-button-outlined" :disabled="pm.aiSql.generating"
+						v-if="pm.aiSql.history.length > 0" @click="onResetAiSql">
 					</p-button>
 				</div>
 				<div class="field grid" v-if="pm.aiSql.error">
 					<div class="field-input col-12">
 						<p-inlinemessage severity="error">{{pm.aiSql.error}}</p-inlinemessage>
+					</div>
+				</div>
+				<div class="field grid" v-if="pm.aiSql.history.length > 0">
+					<label class="field-label col-12 mb-2">
+						<@spring.message code='ai.sql.history' />
+						<span class="text-sm font-normal ml-2" v-if="pm.aiSql.tables.length > 0">
+							<@spring.message code='ai.sql.tables' />：{{pm.aiSql.tables.join(', ')}}
+						</span>
+					</label>
+					<div class="field-input col-12">
+						<div class="flex flex-column gap-2" v-for="(msg, msgIndex) in pm.aiSql.history" :key="msgIndex">
+							<div class="font-bold" v-if="msg.role === 'USER'">
+								<@spring.message code='ai.sql.user' />：{{msg.content}}
+							</div>
+							<div class="flex flex-column gap-2" v-else>
+								<p-textarea v-if="msg.sql" :model-value="msg.sql" rows="6" readonly
+									class="input w-full">
+								</p-textarea>
+								<p-inlinemessage severity="error" v-if="msg.content">{{msg.content}}</p-inlinemessage>
+								<div class="flex justify-content-end" v-if="msg.sql">
+									<p-button type="button" label="<@spring.message code='ai.sql.applyThis' />"
+										class="p-button-sm p-button-text" @click="onApplyAiSql(msg.sql)">
+									</p-button>
+								</div>
+							</div>
+						</div>
 					</div>
 				</div>
 				<div class="field grid" v-if="pm.aiSql.sql">
@@ -57,7 +88,7 @@
 			</div>
 			<div class="page-form-foot flex-grow-0 flex justify-content-center gap-2 pt-2">
 				<p-button type="button" label="<@spring.message code='ai.sql.apply' />"
-					:disabled="!pm.aiSql.sql" @click="onApplyAiSql">
+					:disabled="!pm.aiSql.sql" @click="onApplyAiSql(pm.aiSql.sql)">
 				</p-button>
 				<p-button type="button" label="<@spring.message code='close' />"
 					class="p-button-secondary" @click="pm.aiSql.show=false">
