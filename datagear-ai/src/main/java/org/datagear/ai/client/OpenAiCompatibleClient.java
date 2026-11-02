@@ -157,8 +157,7 @@ public class OpenAiCompatibleClient implements AiClient
 			if (status < 200 || status >= 300)
 			{
 				String errorBody = readBody(connection.getErrorStream());
-				throw new AiRequestException(
-						"AI request failed, status [" + status + "], response: " + abbreviate(errorBody));
+				throwStatusException(connection, status, errorBody);
 			}
 
 			return readBody(connection.getInputStream());
@@ -213,8 +212,7 @@ public class OpenAiCompatibleClient implements AiClient
 			if (status < 200 || status >= 300)
 			{
 				String errorBody = readBody(connection.getErrorStream());
-				throw new AiRequestException(
-						"AI request failed, status [" + status + "], response: " + abbreviate(errorBody));
+				throwStatusException(connection, status, errorBody);
 			}
 
 			return readStream(connection.getInputStream(), request, onContent);
@@ -231,6 +229,45 @@ public class OpenAiCompatibleClient implements AiClient
 		{
 			if (connection != null)
 				connection.disconnect();
+		}
+	}
+
+	/**
+	 * 抛出包含HTTP状态码与重试等待时间的异常。
+	 *
+	 * @param connection
+	 * @param status
+	 * @param errorBody
+	 * @throws AiRequestException
+	 */
+	protected void throwStatusException(HttpURLConnection connection, int status, String errorBody)
+			throws AiRequestException
+	{
+		throw new AiRequestException(
+				"AI request failed, status [" + status + "], response: " + abbreviate(errorBody), status,
+				parseRetryAfter(connection.getHeaderField("Retry-After")));
+	}
+
+	/**
+	 * 解析{@code Retry-After}响应头，仅支持秒数格式。
+	 *
+	 * @param value
+	 * @return 无法解析时返回{@link AiRequestException#UNKNOWN_RETRY_AFTER_MS}
+	 */
+	protected long parseRetryAfter(String value)
+	{
+		if (StringUtil.isEmpty(value))
+			return AiRequestException.UNKNOWN_RETRY_AFTER_MS;
+
+		try
+		{
+			long seconds = Long.parseLong(value.trim());
+
+			return (seconds <= 0 ? AiRequestException.UNKNOWN_RETRY_AFTER_MS : seconds * 1000L);
+		}
+		catch (NumberFormatException e)
+		{
+			return AiRequestException.UNKNOWN_RETRY_AFTER_MS;
 		}
 	}
 

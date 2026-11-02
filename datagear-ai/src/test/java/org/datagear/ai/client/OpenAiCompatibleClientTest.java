@@ -61,6 +61,8 @@ public class OpenAiCompatibleClientTest
 
 	private volatile String responseBody = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"SELECT 1\"}}]}";
 
+	private volatile String retryAfter = null;
+
 	@Before
 	public void setUp() throws IOException
 	{
@@ -77,6 +79,10 @@ public class OpenAiCompatibleClientTest
 				requestBody = read(exchange.getRequestBody());
 
 				byte[] bytes = responseBody.getBytes(StandardCharsets.UTF_8);
+
+				if (retryAfter != null)
+					exchange.getResponseHeaders().set("Retry-After", retryAfter);
+
 				exchange.sendResponseHeaders(responseStatus, bytes.length);
 
 				OutputStream out = exchange.getResponseBody();
@@ -147,6 +153,28 @@ public class OpenAiCompatibleClientTest
 		{
 			assertTrue(e.getMessage().contains("500"));
 			assertTrue(e.getMessage().contains("boom"));
+		}
+	}
+
+	@Test
+	public void testRateLimitStatus() throws Exception
+	{
+		this.responseStatus = 429;
+		this.responseBody = "{\"error\":\"rate limited\"}";
+		this.retryAfter = "2";
+
+		OpenAiCompatibleClient client = new OpenAiCompatibleClient();
+
+		try
+		{
+			client.complete(new AiRequest("http://127.0.0.1:" + this.port + "/v1", null, "m", null, "hi"));
+			fail("expected AiRequestException");
+		}
+		catch (AiRequestException e)
+		{
+			assertTrue(e.isRateLimited());
+			assertEquals(429, e.getStatusCode());
+			assertEquals(2000L, e.getRetryAfterMs());
 		}
 	}
 

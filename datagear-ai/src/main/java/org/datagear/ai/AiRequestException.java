@@ -27,6 +27,18 @@ public class AiRequestException extends AiException
 {
 	private static final long serialVersionUID = 1L;
 
+	/** 未知HTTP状态码 */
+	public static final int UNKNOWN_STATUS = -1;
+
+	/** 未知重试等待时间 */
+	public static final long UNKNOWN_RETRY_AFTER_MS = -1L;
+
+	/** HTTP状态码，未知时为{@linkplain #UNKNOWN_STATUS} */
+	private int statusCode = UNKNOWN_STATUS;
+
+	/** 服务端建议的重试等待毫秒数，未知时为{@linkplain #UNKNOWN_RETRY_AFTER_MS} */
+	private long retryAfterMs = UNKNOWN_RETRY_AFTER_MS;
+
 	public AiRequestException(String message)
 	{
 		super(message);
@@ -35,5 +47,42 @@ public class AiRequestException extends AiException
 	public AiRequestException(String message, Throwable cause)
 	{
 		super(message, cause);
+	}
+
+	public AiRequestException(String message, int statusCode, long retryAfterMs)
+	{
+		super(message);
+		this.statusCode = statusCode;
+		this.retryAfterMs = retryAfterMs;
+	}
+
+	public int getStatusCode()
+	{
+		return statusCode;
+	}
+
+	public void setStatusCode(int statusCode)
+	{
+		this.statusCode = statusCode;
+	}
+
+	public long getRetryAfterMs()
+	{
+		return retryAfterMs;
+	}
+
+	public void setRetryAfterMs(long retryAfterMs)
+	{
+		this.retryAfterMs = retryAfterMs;
+	}
+
+	/**
+	 * 是否因调用频次受限。
+	 *
+	 * @return
+	 */
+	public boolean isRateLimited()
+	{
+		return this.statusCode == 429;
 	}
 }
