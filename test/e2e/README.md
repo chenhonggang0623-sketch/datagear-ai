@@ -73,6 +73,23 @@ node test/e2e/ai-chat.e2e.mjs
 | `DG_DATASOURCE_ID` | 空 | 指定数据源 ID；缺省按标题 `SQLite-E2E` 查找 |
 | `DG_QUESTION` | `按区域统计订单金额` | 提问内容 |
 
+## AI 分析师闭环
+
+验证一条完整链路：提问 → 结果表 → 存为数据集 → 存为看板 → 定时任务 → 站内通知。
+
+脚本会自行启动本地 OpenAI 兼容桩模型（`test/e2e/stub-openai.mjs`），并创建、清理临时模型配置、会话、数据集、看板与任务，不依赖公网模型额度。
+
+```bash
+DG_DATASOURCE_ID=<mysql-id> node test/e2e/ai-closed-loop.e2e.mjs
+```
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `DG_DATASOURCE_ID` | 空 | 缺省按标题 `MySQL-Docker` 查找 |
+| `STUB_PORT` | `50999` | 本地桩模型端口 |
+
+桩模型固定返回 `SELECT COUNT(*) AS order_count FROM orders WHERE STATUS = '已支付'` 与固定结论，仅用于链路验证，不参与效果评测。
+
 ## 外接真实数据源（MySQL / PostgreSQL 容器）
 
 仿真零售库的搭建与数据说明见 [test/data/README.md](../data/README.md)。
