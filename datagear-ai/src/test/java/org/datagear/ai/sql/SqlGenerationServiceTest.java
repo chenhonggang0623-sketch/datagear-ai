@@ -150,6 +150,7 @@ public class SqlGenerationServiceTest
 		assertTrue(result.isSuccess());
 		assertEquals(2, client.getCallCount());
 		assertTrue(client.getLastRequest().getUserPrompt().contains("Unknown column"));
+		assertTrue(client.getLastRequest().getUserPrompt().contains("大小写与引号"));
 	}
 
 	@Test

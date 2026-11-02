@@ -90,7 +90,7 @@ public class SqlGenerationService
 
 	protected static final String SQL_FENCE = "```";
 
-	protected static final String RETRY_HINT = "\n\n上一次生成的SQL未通过校验，原因：${reason}。\n请修正后重新输出SQL，只输出一条SELECT或WITH语句，不要输出解释。";
+	protected static final String RETRY_HINT = "\n\n上一次生成的SQL未通过校验，原因：${reason}。\n请检查字段名和表名的大小写与引号是否与表结构完全一致，修正后重新输出SQL，只输出一条SELECT或WITH语句，不要输出解释。";
 
 	private AiClient aiClient;
 
