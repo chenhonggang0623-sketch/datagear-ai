@@ -925,12 +925,12 @@ CREATE INDEX DG_IDX_AIN_USER_TIME ON DATAGEAR_AI_NOTIFICATION(AIN_USER_ID, AIN_C
 ### 验收清单
 
 - [x] 分析师主链路（已验证部分）：提问 → SSE 过程/结论 → 消息落库 → 存为报表 → 定时推送
-- [ ] 分析师主链路（未验证部分）：结果表格 → 存为数据集 / 存为看板；本机无可执行外部数据源
+- [x] 分析师主链路（闭环）：结果表格 → 存为数据集 / 存为看板（2026-11-02 仿真 MySQL 验证）
 - [x] 数据不出系统库：AI 工作台执行器显式拒绝系统库 URL（单测覆盖）
 - [x] 外发边界关闭时请求不含结果行；开启时仅含截断后的前 N 行（单测覆盖）
 - [x] 配额、并发、轮次、行数上限已实现并可配置；超时参数已接入执行器
 - [x] 评测达到阈值判定与报告生成；阈值未达时退出码 1
-- [ ] e2e 三条主链路：脚本已提供，本机因数据源限制未执行
+- [x] e2e 三条主链路：已用仿真 MySQL 实际执行（2026-11-02，见 P20）
 - [x] 全量构建成功；AI 模块 79 项、web 模块 23 项测试通过
 - [x] 全新实例启动后 11 张 AI 表全部自动创建；已有实例手工升级 SQL 已归档
 
@@ -1038,3 +1038,54 @@ mvn -DskipTests install
 - `Ai*EntityMapper.xml` 骨架仍逐表维护：列与条件差异导致无法共享 `<sql>` 片段，未强行抽象。
 - 用户级并发限制仍是进程内实现，多实例下需配合前置网关或改为分布式限流。
 - 系统库仍仅 Derby（MySQL/PostgreSQL 仅作数据源）。
+
+## P20 分析师闭环验证（2026-11-02）
+
+### 环境
+
+- 应用：`datagear-6.2.0`，端口 `50401`，`--disableLoginCheckCode=true`
+- 数据源：Docker `datagear-mysql-1`，`dg_demo`，`orders` 12000 行、`customers` 12000 行
+- 模型：公网 `agnes-2.5-flash` 跑基线；闭环 E2E 使用本地 OpenAI 兼容桩 `test/e2e/stub-openai.mjs`
+
+### 执行结果
+
+```bash
+DG_DATASOURCE_TITLE=MySQL-Docker node test/e2e/real-datasource.e2e.mjs
+# 6 通过，0 失败
+
+DG_DATASOURCE_ID=<mysql-id> DG_TABLE=customers \
+  DG_STAR_FIELDS=ID,NAME,REGION,LEVEL,CITY,PHONE,CREATED_AT \
+  node test/e2e/dataset-fields.e2e.mjs
+# 9 通过，0 失败
+
+DG_DATASOURCE_ID=<mysql-id> DG_QUESTION='统计各区域已支付订单金额' \
+  node test/e2e/ai-chat.e2e.mjs
+# 9 通过，0 失败
+
+DG_DATASOURCE_ID=<mysql-id> node test/e2e/ai-closed-loop.e2e.mjs
+# 16 通过，0 失败
+```
+
+闭环 E2E 覆盖：
+
+1. 工作台提问 → `sql`、`result`、`delta`、`done` 事件
+2. 结果存为数据集 → 数据集详情页 HTTP 200
+3. 结果存为看板 → `/dv/{id}/` HTTP 200
+4. 创建定时任务 → `runNow` 成功 → 执行历史成功
+5. 站内通知未读数增加
+
+浏览器手工验证：
+
+- `/ai/chat` 登录后可新建会话、提问、展示 7 行结果表与图表建议
+- 「存为数据集」保存并可在数据集列表查到
+- 「存为看板」跳转 `/dv/8423d5d2f1a19c074179/`，标题与柱状图正常渲染
+- `/ai/reportTask/manage` 新建任务、立即执行，列表显示「投递成功，收件人：admin」
+- `/ai/notification/manage` 出现未读通知，链接指向对应看板
+
+### 发现与处理
+
+- 未发现阻断闭环的问题。
+- `GET /dv/{id}` 返回 302 到 `/dv/{id}/`，属 Spring MVC 尾部斜杠重定向；E2E 改为断言带斜杠 URL。
+- E2E 清理后站内通知无删除接口，历史通知保留；不影响功能，记为后续清理项。
+- 评测失败项 `column c.id does not exist` 仍存在，属模型输出质量，本次未处理。
+
