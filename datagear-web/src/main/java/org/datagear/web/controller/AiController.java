@@ -542,10 +542,41 @@ public class AiController extends AbstractDtbsSourceConnController
 		return re;
 	}
 
+	/**
+	 * 在分析会话中运行用户编辑后的SQL。
+	 * <p>
+	 * 与生成链路共用同一个只读校验与数据权限校验，结果行按分析参数截断。
+	 * </p>
+	 *
+	 * @param form
+	 * @return
+	 * @throws Throwable
+	 */
+	@RequestMapping(value = "/chat/runSql", method = RequestMethod.POST, produces = CONTENT_TYPE_JSON)
+	@ResponseBody
+	public Map<String, Object> chatRunSql(@RequestBody AiChatRunSqlForm form) throws Throwable
+	{
+		User user = getCurrentUserNotAnonymous();
+		AiChatSessionEntity session = getOwnedChatSession(user, form.getSessionId());
+
+		checkReadPermission(session.getSchemaId());
+
+		if (StringUtil.isEmpty(form.getSql()))
+			throw new AiException("SQL不能为空");
+
+		SqlExecutionResult execution = this.aiSqlExecutor.execute(user.getId(), session.getSchemaId(),
+				form.getSql(), this.aiChatSettings.getMaxRows(), this.aiChatSettings.getExecTimeoutSeconds());
+
+		Map<String, Object> re = executionData(execution);
+		re.put("success", execution.isSuccess());
+		re.put("error", execution.getError());
+
+		return re;
+	}
+
 	/*-------------------------------------------------------------------*/
 	/* 分析会话 */
 	/*-------------------------------------------------------------------*/
-
 	@RequestMapping(value = "/chat/session/pagingQueryData", produces = CONTENT_TYPE_JSON)
 	@ResponseBody
 	public PagingData<AiChatSessionEntity> chatSessionPagingQueryData(

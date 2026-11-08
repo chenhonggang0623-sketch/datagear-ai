@@ -91,7 +91,7 @@ cases:
 
   - name: 商品总数
     dtbsSourceId: ac62b898b1a1b9248963
-    requirement: 一共有多少种商品
+    requirement: 商品表里一共有多少条商品记录
     expectTables: [T_PROD_INFO]
     expectFields: [COUNT]
     referenceSql: SELECT COUNT(*) AS prod_cnt FROM T_PROD_INFO
@@ -338,10 +338,10 @@ cases:
 
   - name: 退款占销售额比例
     dtbsSourceId: ac62b898b1a1b9248963
-    requirement: 退款金额占订单金额的比例是多少
+    requirement: 已完成退款的金额占订单总金额的比例
     expectTables: [T_RET_REC, T_ORD_MAIN]
     expectFields: [REFUND_AMT, ORD_AMT]
-    referenceSql: SELECT (SELECT SUM(REFUND_AMT) FROM T_RET_REC) / (SELECT SUM(ORD_AMT) FROM T_ORD_MAIN) AS ratio
+    referenceSql: SELECT (SELECT SUM(REFUND_AMT) FROM T_RET_REC WHERE STS_CD = '已完成') / (SELECT SUM(ORD_AMT) FROM T_ORD_MAIN) AS ratio
 
   - name: 每单平均件数
     dtbsSourceId: ac62b898b1a1b9248963

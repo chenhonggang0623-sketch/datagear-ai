@@ -61,17 +61,31 @@
 						<div class="p-2 border-round surface-200" style="max-width:80%;white-space:pre-wrap;">{{message.content}}</div>
 					</div>
 					<div v-else class="flex flex-column gap-1" style="max-width:100%;">
-						<div v-if="message.error" class="p-inline-message p-inline-message-error">
-							{{message.error}}
+						<div v-if="message.error" class="p-inline-message p-inline-message-error flex flex-column">
+							<span>{{message.error}}</span>
+							<span v-if="suggestError(message.error)" class="text-sm mt-1">{{suggestError(message.error)}}</span>
 						</div>
 						<div v-if="message.content" class="chat-answer" v-html="renderMarkdown(message.content)"></div>
 						<div v-if="message.sql" class="chat-sql">
 							<div class="flex align-items-center gap-2 mb-1">
 								<strong>SQL</strong>
-								<p-button type="button" label="<@spring.message code='ai.chat.copySql' />"
-									class="p-button-sm p-button-text" @click="onCopySql(message)"></p-button>
+								<template v-if="!message.editing">
+									<p-button type="button" label="<@spring.message code='ai.chat.copySql' />"
+										class="p-button-sm p-button-text" @click="onCopySql(message)"></p-button>
+									<p-button type="button" label="<@spring.message code='ai.chat.editSql' />"
+										class="p-button-sm p-button-text" @click="onEditSql(message)"></p-button>
+								</template>
+								<template v-else>
+									<p-button type="button" label="<@spring.message code='ai.chat.runSql' />"
+										class="p-button-sm p-button-text" :loading="message.running"
+										@click="onRunSql(message)"></p-button>
+									<p-button type="button" label="<@spring.message code='cancel' />"
+										class="p-button-sm p-button-text" @click="onCancelEditSql(message)"></p-button>
+								</template>
 							</div>
-							<pre class="surface-ground p-2 border-round overflow-auto m-0">{{message.sql}}</pre>
+							<p-textarea v-if="message.editing" v-model="message.sqlDraft" rows="6"
+								class="w-full font-monospace text-sm"></p-textarea>
+							<pre v-else class="surface-ground p-2 border-round overflow-auto m-0">{{message.sql}}</pre>
 						</div>
 						<div v-if="message.result" class="chat-result">
 							<div class="text-sm text-color-secondary mb-1">
@@ -422,7 +436,8 @@
 			pm.asking = true;
 			pm.messages.push({ role: "USER", content: question });
 
-			var current = { role: "ASSISTANT", content: "", sql: "", result: null, chart: null, error: "", recordId: null };
+			var current = { role: "ASSISTANT", content: "", sql: "", result: null, chart: null, error: "", recordId: null,
+				editing: false, running: false, sqlDraft: "" };
 			pm.messages.push(current);
 			po.scrollToBottom();
 
@@ -437,6 +452,86 @@
 		{
 			po.copyText(message.sql);
 			$.tipSuccess("<@spring.message code='ai.chat.copied' />");
+		},
+
+		onEditSql: function(message)
+		{
+			message.sqlDraft = message.sql;
+			message.editing = true;
+		},
+
+		onCancelEditSql: function(message)
+		{
+			message.editing = false;
+			message.sqlDraft = "";
+		},
+
+		onRunSql: function(message)
+		{
+			var pm = po.vuePageModel();
+
+			if(message.running)
+				return;
+
+			if(!message.sqlDraft)
+			{
+				$.tipWarn("<@spring.message code='ai.chat.runSqlEmpty' />");
+				return;
+			}
+
+			message.running = true;
+
+			po.ajax("/ai/chat/runSql",
+			{
+				type: "POST",
+				contentType: "application/json",
+				dataType: "json",
+				data: { sessionId: pm.selectedSession.id, sql: message.sqlDraft },
+				success: function(data)
+				{
+					message.editing = false;
+
+					if(data.success)
+					{
+						message.sql = message.sqlDraft;
+						message.result = data;
+						message.error = "";
+					}
+					else
+					{
+						message.error = data.error || "<@spring.message code='ai.chat.error' />";
+					}
+				},
+				error: function()
+				{
+					$.tipError("<@spring.message code='ai.chat.error' />");
+				},
+				complete: function()
+				{
+					message.running = false;
+				}
+			});
+		},
+
+		suggestError: function(error)
+		{
+			if(!error)
+				return "";
+
+			if(error.indexOf("未能在数据源中找到") >= 0
+				|| error.indexOf("没有找到") >= 0)
+				return "<@spring.message code='ai.chat.hintNoTable' />";
+
+			if(error.indexOf("SQL未通过校验") >= 0)
+				return "<@spring.message code='ai.chat.hintInvalidSql' />";
+
+			if(error.indexOf("SQL执行失败") >= 0)
+				return "<@spring.message code='ai.chat.hintExecute' />";
+
+			if(error.indexOf("模型") >= 0)
+				return "<@spring.message code='ai.chat.hintModel' />";
+
+			return "";
 		},
 
 		onSaveReport: function(message)
@@ -684,7 +779,10 @@
 			sql: message.sql || "",
 			error: message.error || "",
 			chart: null,
-			result: null
+			result: null,
+			editing: false,
+			running: false,
+			sqlDraft: ""
 		};
 
 		if(message.resultSummary)

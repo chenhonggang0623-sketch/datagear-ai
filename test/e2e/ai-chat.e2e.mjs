@@ -234,6 +234,36 @@ async function main()
 
 		const messages = await requestJson(`/ai/chat/session/messages?sessionId=${sessionId}`, undefined, 'GET');
 		log('消息已落库', Array.isArray(messages) && messages.length >= 2, `${messages.length} 条`);
+
+		if (sqlEvent)
+		{
+			const edited = await requestJson('/ai/chat/runSql', {
+				sessionId,
+				sql: sqlEvent.data.sql
+			});
+			log('编辑后SQL可运行', edited.success === true,
+				edited.success ? `${edited.rowCount} 行` : edited.error);
+
+			let rejected = null;
+			let rejectedMessage = '';
+
+			try
+			{
+				rejected = await requestJson('/ai/chat/runSql', {
+					sessionId,
+					sql: 'DELETE FROM orders'
+				});
+			}
+			catch (e)
+			{
+				rejectedMessage = e.message;
+			}
+
+			const writeRejected = (rejected === null || rejected.success !== true);
+
+			log('写操作被拒绝', writeRejected,
+				rejected ? rejected.error : rejectedMessage.substring(0, 80));
+		}
 	}
 	finally
 	{

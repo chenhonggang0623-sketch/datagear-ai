@@ -284,9 +284,40 @@ public static class AiChatReportForm
 	}
 }
 
-public static class AiChatSaveDataSetForm
+/**
+ * 分析会话内手工运行SQL的表单。
+ */
+public static class AiChatRunSqlForm
 {
-	/** 数据源ID */
+	/** 会话ID */
+	private String sessionId;
+
+	/** 待运行的只读SQL */
+	private String sql;
+
+	public String getSessionId()
+	{
+		return sessionId;
+	}
+
+	public void setSessionId(String sessionId)
+	{
+		this.sessionId = sessionId;
+	}
+
+	public String getSql()
+	{
+		return sql;
+	}
+
+	public void setSql(String sql)
+	{
+		this.sql = sql;
+	}
+}
+
+public static class AiChatSaveDataSetForm
+{	/** 数据源ID */
 	private String dtbsSourceId;
 
 	/** SQL */
