@@ -28,6 +28,7 @@ import java.sql.ResultSetMetaData;
 import java.sql.Statement;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -93,6 +94,15 @@ public class AiEvalRunner implements CommandLineRunner
 	/** 默认阈值：选中表召回率 */
 	public static final int DEFAULT_RECALL8_THRESHOLD = 85;
 
+	/** 默认阈值：执行准确率，即生成结果与参照SQL结果一致的比例 */
+	public static final int DEFAULT_EXACT_THRESHOLD = 85;
+
+	/** 结果比对最多读取的行数 */
+	public static final int EX_MAX_ROWS = 5000;
+
+	/** 结果比对时数值保留的小数位 */
+	public static final int EX_SCALE = 4;
+
 	/** 失败归类 */
 	public static final String CATEGORY_PASS = "通过";
 
@@ -111,6 +121,9 @@ public class AiEvalRunner implements CommandLineRunner
 	public static final String CATEGORY_FIELDS = "字段未命中";
 
 	public static final String CATEGORY_ROWS = "无结果数据";
+
+	/** 执行结果与参照SQL不一致 */
+	public static final String CATEGORY_EXACT = "结果不一致";
 
 	public static final String CATEGORY_ANSWER = "结论为空";
 
@@ -144,6 +157,8 @@ public class AiEvalRunner implements CommandLineRunner
 	private int recall40Threshold = DEFAULT_RECALL40_THRESHOLD;
 
 	private int recall8Threshold = DEFAULT_RECALL8_THRESHOLD;
+
+	private int exactThreshold = DEFAULT_EXACT_THRESHOLD;
 
 	/** 用例间隔毫秒数，用于避让调用频次限制 */
 	private long intervalMs = 12500L;
@@ -272,6 +287,7 @@ public class AiEvalRunner implements CommandLineRunner
 				evalCase.requirement = asString(map.get("requirement"));
 				evalCase.expectTables = asStringList(map.get("expectTables"));
 				evalCase.expectFields = asStringList(map.get("expectFields"));
+				evalCase.referenceSql = asString(map.get("referenceSql"));
 				evalCase.dialect = asString(map.get("dialect"));
 
 				if (StringUtil.isEmpty(evalCase.dialect))
@@ -303,6 +319,7 @@ public class AiEvalRunner implements CommandLineRunner
 		this.rowsHitThreshold = asInt(thresholds.get("rows"), this.rowsHitThreshold);
 		this.recall40Threshold = asInt(thresholds.get("recall40"), this.recall40Threshold);
 		this.recall8Threshold = asInt(thresholds.get("recall8"), this.recall8Threshold);
+		this.exactThreshold = asInt(thresholds.get("exact"), this.exactThreshold);
 	}
 
 	protected int asInt(Object value, int defaultValue)
@@ -436,6 +453,9 @@ public class AiEvalRunner implements CommandLineRunner
 		result.tablesHit = containsAll(lowerSql, evalCase.expectTables);
 		result.fieldsHit = containsAll(lowerSql, evalCase.expectFields);
 
+		if (result.executable)
+			compareWithReference(result);
+
 		if (!result.answerOk)
 			result.error = "结论为空";
 
@@ -489,6 +509,9 @@ public class AiEvalRunner implements CommandLineRunner
 
 		result.tablesHit = containsAll(lowerSql, evalCase.expectTables);
 		result.fieldsHit = containsAll(lowerSql, evalCase.expectFields);
+
+		if (execution.success)
+			compareWithReference(result);
 
 		return result;
 	}
@@ -601,6 +624,146 @@ public class AiEvalRunner implements CommandLineRunner
 		}
 	}
 
+	/**
+	 * 与参照SQL比对执行结果，写入用例结果。
+	 * <p>
+	 * 未配置参照SQL时不做比对。比较口径遵循执行准确率（EX）惯例：行序无关，
+	 * 按多重集比较，数值保留四位小数后比较，避免并列排序与除法精度造成误判。
+	 * </p>
+	 *
+	 * @param result
+	 */
+	protected void compareWithReference(CaseResult result)
+	{
+		EvalCase evalCase = result.evalCase;
+
+		if (evalCase == null || StringUtil.isEmpty(evalCase.referenceSql) || StringUtil.isEmpty(result.sql))
+			return;
+
+		result.exactChecked = true;
+
+		List<String> generated;
+		List<String> reference;
+
+		try
+		{
+			generated = fetchResultRows(evalCase.dtbsSourceId, result.sql);
+			reference = fetchResultRows(evalCase.dtbsSourceId, evalCase.referenceSql);
+		}
+		catch (Exception e)
+		{
+			result.exactError = e.getMessage();
+
+			return;
+		}
+
+		if (generated.size() != reference.size())
+		{
+			result.exactError = "行数不一致：生成 " + generated.size() + "，参照 " + reference.size();
+
+			return;
+		}
+
+		Collections.sort(generated);
+		Collections.sort(reference);
+
+		result.exactMatch = generated.equals(reference);
+
+		if (!result.exactMatch)
+			result.exactError = "结果集与参照SQL不一致";
+	}
+
+	/**
+	 * 按行读取查询结果，每行规整为可比较的字符串。
+	 *
+	 * @param dtbsSourceId
+	 * @param sql
+	 * @return
+	 * @throws Exception
+	 */
+	protected List<String> fetchResultRows(String dtbsSourceId, String sql) throws Exception
+	{
+		DtbsSource dtbsSource = this.dtbsSourceService.getById(dtbsSourceId);
+
+		if (dtbsSource == null)
+			throw new IllegalStateException("数据源不存在");
+
+		Connection cn = null;
+
+		try
+		{
+			cn = this.connectionSupport.getDtbsSourceConnection(this.connectionSource, dtbsSource);
+
+			List<String> rows = new ArrayList<String>();
+
+			try (Statement st = cn.createStatement())
+			{
+				st.setMaxRows(EX_MAX_ROWS);
+
+				try (ResultSet rs = st.executeQuery(sql))
+				{
+					ResultSetMetaData meta = rs.getMetaData();
+					int columnCount = meta.getColumnCount();
+
+					while (rs.next())
+					{
+						StringBuilder row = new StringBuilder();
+						row.append(columnCount).append('|');
+
+						for (int i = 1; i <= columnCount; i++)
+						{
+							if (i > 1)
+								row.append('\u0001');
+
+							row.append(normalizeValue(rs.getObject(i)));
+						}
+
+						rows.add(row.toString());
+					}
+				}
+			}
+
+			return rows;
+		}
+		finally
+		{
+			if (cn != null)
+			{
+				try
+				{
+					cn.close();
+				}
+				catch (Exception ignore)
+				{
+				}
+			}
+		}
+	}
+
+	protected String normalizeValue(Object value)
+	{
+		if (value == null)
+			return "\u0000NULL";
+
+		if (value instanceof byte[])
+			return "[binary]";
+
+		if (value instanceof Number)
+		{
+			try
+			{
+				return new java.math.BigDecimal(value.toString()).setScale(EX_SCALE, java.math.RoundingMode.HALF_UP)
+						.stripTrailingZeros().toPlainString();
+			}
+			catch (NumberFormatException e)
+			{
+				return String.valueOf(value);
+			}
+		}
+
+		return String.valueOf(value).trim();
+	}
+
 	/** SQL执行检查结果 */
 	protected static class ExecuteInfo
 	{
@@ -627,6 +790,7 @@ public class AiEvalRunner implements CommandLineRunner
 
 		int valid = 0, executable = 0, tablesHit = 0, fieldsHit = 0, rowsOk = 0, answerOk = 0, chatTotal = 0;
 		int recallTotal = 0, recall40Hit = 0, recall8Hit = 0;
+		int exactTotal = 0, exactHit = 0;
 		int rateLimited = 0;
 		long totalCost = 0;
 
@@ -658,6 +822,14 @@ public class AiEvalRunner implements CommandLineRunner
 					recall8Hit++;
 			}
 
+			if (result.exactChecked)
+			{
+				exactTotal++;
+
+				if (result.exactMatch)
+					exactHit++;
+			}
+
 			if (result.evalCase.chat)
 			{
 				chatTotal++;
@@ -675,7 +847,7 @@ public class AiEvalRunner implements CommandLineRunner
 		int total = results.size();
 		int effectiveTotal = Math.max(total - rateLimited, 0);
 		boolean thresholdPassed = meetsThresholds(effectiveTotal, valid, executable, tablesHit, fieldsHit, rowsOk,
-				recallTotal, recall40Hit, recall8Hit);
+				recallTotal, recall40Hit, recall8Hit, exactTotal, exactHit);
 
 		StringBuilder sb = new StringBuilder();
 		sb.append("# AI生成评测报告\n\n");
@@ -691,6 +863,10 @@ public class AiEvalRunner implements CommandLineRunner
 		sb.append("- 期望表命中：").append(tablesHit).append(" (").append(percent(tablesHit, effectiveTotal)).append(")\n");
 		sb.append("- 期望字段命中：").append(fieldsHit).append(" (").append(percent(fieldsHit, effectiveTotal)).append(")\n");
 		sb.append("- 有结果数据：").append(rowsOk).append(" (").append(percent(rowsOk, effectiveTotal)).append(")\n");
+
+		if (exactTotal > 0)
+			sb.append("- 执行准确率：").append(exactHit).append("/").append(exactTotal).append(" (")
+					.append(percent(exactHit, exactTotal)).append(")\n");
 
 		if (recallTotal > 0)
 		{
@@ -715,6 +891,9 @@ public class AiEvalRunner implements CommandLineRunner
 		sb.append(thresholdRow("期望表命中", percent(tablesHit, effectiveTotal), this.tablesHitThreshold));
 		sb.append(thresholdRow("期望字段命中", percent(fieldsHit, effectiveTotal), this.fieldsHitThreshold));
 		sb.append(thresholdRow("有结果数据", percent(rowsOk, effectiveTotal), this.rowsHitThreshold));
+
+		if (exactTotal > 0)
+			sb.append(thresholdRow("执行准确率", percent(exactHit, exactTotal), this.exactThreshold));
 
 		if (recallTotal > 0)
 		{
@@ -828,11 +1007,18 @@ public class AiEvalRunner implements CommandLineRunner
 
 	protected boolean meetsThresholds(int total, int valid, int executable, int tablesHit, int fieldsHit, int rowsOk)
 	{
-		return meetsThresholds(total, valid, executable, tablesHit, fieldsHit, rowsOk, 0, 0, 0);
+		return meetsThresholds(total, valid, executable, tablesHit, fieldsHit, rowsOk, 0, 0, 0, 0, 0);
 	}
 
 	protected boolean meetsThresholds(int total, int valid, int executable, int tablesHit, int fieldsHit, int rowsOk,
 			int recallTotal, int recall40Hit, int recall8Hit)
+	{
+		return meetsThresholds(total, valid, executable, tablesHit, fieldsHit, rowsOk, recallTotal, recall40Hit,
+				recall8Hit, 0, 0);
+	}
+
+	protected boolean meetsThresholds(int total, int valid, int executable, int tablesHit, int fieldsHit, int rowsOk,
+			int recallTotal, int recall40Hit, int recall8Hit, int exactTotal, int exactHit)
 	{
 		if (total == 0)
 			return false;
@@ -846,6 +1032,9 @@ public class AiEvalRunner implements CommandLineRunner
 		if (recallTotal > 0)
 			passed = passed && percent(recall40Hit, recallTotal) >= this.recall40Threshold
 					&& percent(recall8Hit, recallTotal) >= this.recall8Threshold;
+
+		if (exactTotal > 0)
+			passed = passed && percent(exactHit, exactTotal) >= this.exactThreshold;
 
 		return passed;
 	}
@@ -895,6 +1084,9 @@ public class AiEvalRunner implements CommandLineRunner
 
 		if (result.executable && !result.rowsOk)
 			return CATEGORY_ROWS;
+
+		if (result.exactChecked && !result.exactMatch)
+			return CATEGORY_EXACT;
 
 		if (result.evalCase.chat && !result.answerOk)
 			return CATEGORY_ANSWER;
@@ -963,6 +1155,9 @@ public class AiEvalRunner implements CommandLineRunner
 
 		private List<String> expectFields = new ArrayList<String>();
 
+		/** 参照SQL，配置后按执行结果比对计算准确率 */
+		private String referenceSql = null;
+
 		/** 数据库方言 */
 		private String dialect = "";
 
@@ -992,6 +1187,16 @@ public class AiEvalRunner implements CommandLineRunner
 		public List<String> getExpectFields()
 		{
 			return expectFields;
+		}
+
+		public String getReferenceSql()
+		{
+			return referenceSql;
+		}
+
+		public void setReferenceSql(String referenceSql)
+		{
+			this.referenceSql = referenceSql;
 		}
 
 		public String getDialect()
@@ -1034,6 +1239,15 @@ public class AiEvalRunner implements CommandLineRunner
 
 		private boolean answerOk;
 
+		/** 是否配置了参照SQL并完成了结果比对 */
+		private boolean exactChecked;
+
+		/** 生成SQL结果是否与参照SQL一致 */
+		private boolean exactMatch;
+
+		/** 结果比对失败原因 */
+		private String exactError;
+
 		private long costMs;
 
 		public EvalCase getEvalCase()
@@ -1069,6 +1283,21 @@ public class AiEvalRunner implements CommandLineRunner
 		public boolean isFieldsHit()
 		{
 			return fieldsHit;
+		}
+
+		public boolean isExactChecked()
+		{
+			return exactChecked;
+		}
+
+		public boolean isExactMatch()
+		{
+			return exactMatch;
+		}
+
+		public String getExactError()
+		{
+			return exactError;
 		}
 
 		public boolean isRowsOk()

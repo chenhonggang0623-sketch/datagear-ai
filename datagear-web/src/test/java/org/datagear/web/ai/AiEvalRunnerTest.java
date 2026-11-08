@@ -19,6 +19,7 @@ package org.datagear.web.ai;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
@@ -77,7 +78,6 @@ public class AiEvalRunnerTest
 	public void testMeetsThresholds()
 	{
 		AiEvalRunner runner = new AiEvalRunner();
-
 		assertTrue(runner.meetsThresholds(20, 20, 19, 18, 17, 17));
 		assertFalse(runner.meetsThresholds(20, 19, 19, 18, 17, 17));
 		assertFalse(runner.meetsThresholds(20, 20, 17, 18, 17, 17));
@@ -86,5 +86,51 @@ public class AiEvalRunnerTest
 		assertTrue(runner.meetsThresholds(20, 20, 19, 18, 17, 17, 10, 10, 9));
 		assertFalse(runner.meetsThresholds(20, 20, 19, 18, 17, 17, 10, 9, 9));
 		assertFalse(runner.meetsThresholds(0, 0, 0, 0, 0, 0));
+	}
+
+	@Test
+	public void testLoadCasesWithReferenceSql() throws Exception
+	{
+		String yaml = "cases:\n" //
+				+ "  - name: with-ref\n" //
+				+ "    dtbsSourceId: s1\n" //
+				+ "    requirement: 统计订单\n" //
+				+ "    referenceSql: SELECT COUNT(*) FROM T_ORD_MAIN\n" //
+				+ "  - name: without-ref\n" //
+				+ "    dtbsSourceId: s1\n" //
+				+ "    requirement: 统计客户\n";
+
+		File file = File.createTempFile("ai-eval-ref", ".yml");
+		file.deleteOnExit();
+		Files.write(file.toPath(), yaml.getBytes(StandardCharsets.UTF_8));
+
+		List<AiEvalRunner.EvalCase> cases = new AiEvalRunner().loadCases(file);
+
+		assertEquals(2, cases.size());
+		assertEquals("SELECT COUNT(*) FROM T_ORD_MAIN", cases.get(0).getReferenceSql());
+		assertNull(cases.get(1).getReferenceSql());
+	}
+
+	@Test
+	public void testMeetsThresholdsWithExact()
+	{
+		AiEvalRunner runner = new AiEvalRunner();
+
+		assertFalse(runner.meetsThresholds(20, 20, 19, 18, 17, 17, 0, 0, 0, 20, 16));
+		assertTrue(runner.meetsThresholds(20, 20, 19, 18, 17, 17, 0, 0, 0, 20, 17));
+		assertTrue(runner.meetsThresholds(20, 20, 19, 18, 17, 17, 0, 0, 0, 0, 0));
+	}
+
+	@Test
+	public void testNormalizeValue()
+	{
+		AiEvalRunner runner = new AiEvalRunner();
+
+		assertEquals("\u0000NULL", runner.normalizeValue(null));
+		assertEquals("1", runner.normalizeValue(new java.math.BigDecimal("1.00")));
+		assertEquals("1.5", runner.normalizeValue(new java.math.BigDecimal("1.50")));
+		assertEquals("0.3333", runner.normalizeValue(new java.math.BigDecimal("0.33333333")));
+		assertEquals("已支付", runner.normalizeValue(" 已支付 "));
+		assertEquals("[binary]", runner.normalizeValue(new byte[] { 1, 2 }));
 	}
 }

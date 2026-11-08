@@ -51,9 +51,22 @@ const DATASOURCES = [
 		driverJreVersion: '1.8'
 	},
 	{
+		key: 'mysqlLegacy',
+		title: 'MySQL-Legacy',
+		semantics: false,
+		dbms: 'MySQL',
+		url: process.env.MYSQL_LEGACY_URL || 'jdbc:mysql://127.0.0.1:3306/dg_legacy?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai',
+		user: 'root',
+		password: 'root',
+		driverFile: 'mysql-connector-java-8.0.12.jar',
+		driverPath: 'datagear-connection/src/test/resources/drivers/mysql-jre8/mysql-connector-java-8.0.12.jar',
+		driverClassName: 'com.mysql.cj.jdbc.Driver',
+		driverDisplayName: 'MySQL Connector/J 8.0.12（Docker 测试库）',
+		driverJreVersion: '1.8'
+	},
+	{
 		key: 'postgresql',
-		title: 'PostgreSQL-Docker',
-		dbms: 'PostgreSQL',
+		title: 'PostgreSQL-Docker',		dbms: 'PostgreSQL',
 		// 使用 localhost：部分机器为 JVM 配置了 socksProxyHost，PgJDBC 连接 IP 字面量时会走代理并抛 UnknownHostException
 		url: process.env.POSTGRESQL_URL || 'jdbc:postgresql://localhost:5432/dg_demo',
 		user: 'postgres',

@@ -1117,3 +1117,28 @@ eval/run-eval.sh eval/generated/retail-postgresql-cases.yml
 - 多实例限流：`AiUserConcurrencyLimiter` 类注释与本文「未完成」条目明确进程内计数语义（实际上限为 `maxPerUser * 实例数`），不再重复实现分布式限流。
 - SQL 执行超时：复核确认 `DtbsSourceAiSqlExecutor` 已设 `Statement.setQueryTimeout` 并在 `finally` 关闭语句，慢查询由数据库驱动侧中断，本轮未改动代码。
 - 测试：新增 `AiControllerAdoptionTest` 5 项（记录落库字段、失败与无 SQL 不落库、本人/他人/已采纳/空 ID 的采纳标记），`datagear-web` 该测试与 `AiUserConcurrencyLimiterTest`、`AiUsageCalculatorTest`、`AiEvalRunnerTest` 共 12 项通过；`datagear-ai` 的 `OpenAiCompatibleClientTest`、`ChatAnalysisServiceTest` 共 15 项通过。
+
+### 遗留命名库基线与执行准确率（2026-11-08）
+
+公开库中不存在同时具备「中文语义 + 业务事实表 + 遗留命名」三者的样本，改用两步组合：由 `dg_demo` 生成 `dg_legacy`（表加 `T_` 前缀、字段改为 `AMT`/`STS_CD`/`CRT_DT` 之类缩写、中文语义仅存于列注释），再追加若依 RuoYi（MIT）21 张 `sys_*` 表。合计 31 表，作为 `MySQL-Legacy` 数据源接入。生成与加载见 `test/data/legacy/`。
+
+评测器新增执行准确率（EX）口径：`AiEvalRunner` 支持用例 `referenceSql`，执行生成 SQL 与参照 SQL 后按多重集比对结果，行序无关，数值保留 4 位小数，避免并列排序与除法精度误判；报告新增「执行准确率」与阈值项（默认 85），失败归类新增「结果不一致」。
+
+用例 `eval/legacy-mysql-cases.yml` 共 51 条：单表聚合 20、多表关联 20、口径歧义与嵌套 11，参照 SQL 已逐条执行验证。
+
+基线结果（模型 `agnes-2.5-flash`）：
+
+| 轮次 | 用例 | 只读校验 | 可执行 | 表命中 | 字段命中 | 有结果 | EX | 平均耗时 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 首轮（口径未修正） | 51 | 100% | 100% | 94% | 100% | 100% | 40/51 = 78% | 12.9s |
+| 次轮（口径修正后） | 51（1 条限流剔除） | 100% | 100% | 94% | 98% | 100% | 35/50 = 70% | 12.7s |
+
+两轮失败集不同，说明模型输出存在轮间波动，单轮数字不足以作为对外口径；EX 暂取 **70%–78%（均值约 74%）**，低于 85% 目标。
+
+失败模式归类：
+
+- 枚举值臆造：`STS_CD = 'CANCELED' / 'SUCCESS' / 'PAID' / 'S'`，模型不知道列里实际存的是中文枚举。出现频次最高，是当前首要可修项；枚举取值既不在 schema 上下文，也不在语义层。
+- 错表与错关联键：用订单表比对发货状态；`NOT EXISTS (SELECT 1 FROM T_ORD_DTL o WHERE o.ORD_ID = c.ID)` 把明细订单ID与客户ID相连。
+- 多余输出列：在参照列之外追加 `ID`、`ORD_NO`，严格 EX 判不一致，业务上不影响使用。
+- 精度不一致：`ROUND(AVG(...), 2)` 与参照 4 位小数比对不上。
+- 口径歧义：`COUNT(DISTINCT PROD_NM)` 与 `COUNT(*)` 之争。
