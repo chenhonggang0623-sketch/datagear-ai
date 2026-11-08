@@ -103,6 +103,9 @@ public class AiEvalRunner implements CommandLineRunner
 	/** 结果比对时数值保留的小数位 */
 	public static final int EX_SCALE = 4;
 
+	/** 宽松比对允许搜索的列数上限，超过则不做子集匹配 */
+	public static final int MAX_SUBSET_COLUMNS = 10;
+
 	/** 失败归类 */
 	public static final String CATEGORY_PASS = "通过";
 
@@ -630,6 +633,10 @@ public class AiEvalRunner implements CommandLineRunner
 	 * 未配置参照SQL时不做比对。比较口径遵循执行准确率（EX）惯例：行序无关，
 	 * 按多重集比较，数值保留四位小数后比较，避免并列排序与除法精度造成误判。
 	 * </p>
+	 * <p>
+	 * 宽松口径 {@code exactLenient} 允许生成SQL多出参照没有的列：只要存在一组列，
+	 * 其投影结果与参照一致即算通过，用于区分「多输出一列」与「算错」。
+	 * </p>
 	 *
 	 * @param result
 	 */
@@ -642,8 +649,8 @@ public class AiEvalRunner implements CommandLineRunner
 
 		result.exactChecked = true;
 
-		List<String> generated;
-		List<String> reference;
+		ResultRows generated;
+		ResultRows reference;
 
 		try
 		{
@@ -657,20 +664,122 @@ public class AiEvalRunner implements CommandLineRunner
 			return;
 		}
 
-		if (generated.size() != reference.size())
+		if (generated.rows.size() != reference.rows.size())
 		{
-			result.exactError = "行数不一致：生成 " + generated.size() + "，参照 " + reference.size();
+			result.exactError = "行数不一致：生成 " + generated.rows.size() + "，参照 " + reference.rows.size();
 
 			return;
 		}
 
-		Collections.sort(generated);
-		Collections.sort(reference);
+		List<String> referenceKeys = buildRowKeys(reference, null);
 
-		result.exactMatch = generated.equals(reference);
+		if (generated.columnCount == reference.columnCount)
+		{
+			result.exactMatch = buildRowKeys(generated, null).equals(referenceKeys);
+			result.exactLenient = result.exactMatch;
+		}
+		else
+		{
+			result.exactMatch = false;
+			result.exactLenient = matchesAnyColumnSubset(generated, referenceKeys);
+		}
 
 		if (!result.exactMatch)
 			result.exactError = "结果集与参照SQL不一致";
+	}
+
+	/**
+	 * 生成行的列数多于参照时，尝试所有等列数组合，判断是否存在与参照一致的一组。
+	 */
+	protected boolean matchesAnyColumnSubset(ResultRows generated, List<String> referenceKeys)
+	{
+		int target = referenceColumnCount(referenceKeys);
+
+		if (target <= 0 || generated.columnCount <= target || generated.columnCount > MAX_SUBSET_COLUMNS)
+			return false;
+
+		int[] indexes = new int[target];
+
+		for (int i = 0; i < target; i++)
+			indexes[i] = i;
+
+		while (true)
+		{
+			if (buildRowKeys(generated, indexes).equals(referenceKeys))
+				return true;
+
+			if (!nextCombination(indexes, generated.columnCount))
+				return false;
+		}
+	}
+
+	protected int referenceColumnCount(List<String> referenceKeys)
+	{
+		if (referenceKeys.isEmpty())
+			return 0;
+
+		String key = referenceKeys.get(0);
+		int index = key.indexOf('|');
+
+		return (index < 0 ? 0 : Integer.parseInt(key.substring(0, index)));
+	}
+
+	protected boolean nextCombination(int[] indexes, int size)
+	{
+		int k = indexes.length;
+
+		for (int i = k - 1; i >= 0; i--)
+		{
+			if (indexes[i] < size - (k - i))
+			{
+				indexes[i]++;
+
+				for (int j = i + 1; j < k; j++)
+					indexes[j] = indexes[j - 1] + 1;
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * 把结果行规整为可比较、可排序的字符串；{@code indexes} 为 {@code null} 时取全部列。
+	 */
+	protected List<String> buildRowKeys(ResultRows rows, int[] indexes)
+	{
+		int[] use = indexes;
+
+		if (use == null)
+		{
+			use = new int[rows.columnCount];
+
+			for (int i = 0; i < use.length; i++)
+				use[i] = i;
+		}
+
+		List<String> keys = new ArrayList<String>(rows.rows.size());
+
+		for (List<String> row : rows.rows)
+		{
+			StringBuilder key = new StringBuilder();
+			key.append(use.length).append('|');
+
+			for (int i = 0; i < use.length; i++)
+			{
+				if (i > 0)
+					key.append('\u0001');
+
+				key.append(row.get(use[i]));
+			}
+
+			keys.add(key.toString());
+		}
+
+		Collections.sort(keys);
+
+		return keys;
 	}
 
 	/**
@@ -681,7 +790,7 @@ public class AiEvalRunner implements CommandLineRunner
 	 * @return
 	 * @throws Exception
 	 */
-	protected List<String> fetchResultRows(String dtbsSourceId, String sql) throws Exception
+	protected ResultRows fetchResultRows(String dtbsSourceId, String sql) throws Exception
 	{
 		DtbsSource dtbsSource = this.dtbsSourceService.getById(dtbsSourceId);
 
@@ -694,7 +803,7 @@ public class AiEvalRunner implements CommandLineRunner
 		{
 			cn = this.connectionSupport.getDtbsSourceConnection(this.connectionSource, dtbsSource);
 
-			List<String> rows = new ArrayList<String>();
+			ResultRows re = new ResultRows();
 
 			try (Statement st = cn.createStatement())
 			{
@@ -705,25 +814,21 @@ public class AiEvalRunner implements CommandLineRunner
 					ResultSetMetaData meta = rs.getMetaData();
 					int columnCount = meta.getColumnCount();
 
+					re.columnCount = columnCount;
+
 					while (rs.next())
 					{
-						StringBuilder row = new StringBuilder();
-						row.append(columnCount).append('|');
+						List<String> row = new ArrayList<String>(columnCount);
 
 						for (int i = 1; i <= columnCount; i++)
-						{
-							if (i > 1)
-								row.append('\u0001');
+							row.add(normalizeValue(rs.getObject(i)));
 
-							row.append(normalizeValue(rs.getObject(i)));
-						}
-
-						rows.add(row.toString());
+						re.rows.add(row);
 					}
 				}
 			}
 
-			return rows;
+			return re;
 		}
 		finally
 		{
@@ -764,6 +869,16 @@ public class AiEvalRunner implements CommandLineRunner
 		return String.valueOf(value).trim();
 	}
 
+	/** 查询结果，用于与参照SQL比对 */
+	protected static class ResultRows
+	{
+		/** 结果列数 */
+		int columnCount;
+
+		/** 已规整的取值行 */
+		final List<List<String>> rows = new ArrayList<List<String>>();
+	}
+
 	/** SQL执行检查结果 */
 	protected static class ExecuteInfo
 	{
@@ -790,7 +905,7 @@ public class AiEvalRunner implements CommandLineRunner
 
 		int valid = 0, executable = 0, tablesHit = 0, fieldsHit = 0, rowsOk = 0, answerOk = 0, chatTotal = 0;
 		int recallTotal = 0, recall40Hit = 0, recall8Hit = 0;
-		int exactTotal = 0, exactHit = 0;
+		int exactTotal = 0, exactHit = 0, exactLenientHit = 0;
 		int rateLimited = 0;
 		long totalCost = 0;
 
@@ -828,6 +943,9 @@ public class AiEvalRunner implements CommandLineRunner
 
 				if (result.exactMatch)
 					exactHit++;
+
+				if (result.exactLenient)
+					exactLenientHit++;
 			}
 
 			if (result.evalCase.chat)
@@ -865,8 +983,12 @@ public class AiEvalRunner implements CommandLineRunner
 		sb.append("- 有结果数据：").append(rowsOk).append(" (").append(percent(rowsOk, effectiveTotal)).append(")\n");
 
 		if (exactTotal > 0)
+		{
 			sb.append("- 执行准确率：").append(exactHit).append("/").append(exactTotal).append(" (")
 					.append(percent(exactHit, exactTotal)).append(")\n");
+			sb.append("- 执行准确率（宽松，允许多出列）：").append(exactLenientHit).append("/").append(exactTotal)
+					.append(" (").append(percent(exactLenientHit, exactTotal)).append(")\n");
+		}
 
 		if (recallTotal > 0)
 		{
@@ -1245,6 +1367,9 @@ public class AiEvalRunner implements CommandLineRunner
 		/** 生成SQL结果是否与参照SQL一致 */
 		private boolean exactMatch;
 
+		/** 宽松口径：允许生成SQL多出参照没有的列 */
+		private boolean exactLenient;
+
 		/** 结果比对失败原因 */
 		private String exactError;
 
@@ -1293,6 +1418,11 @@ public class AiEvalRunner implements CommandLineRunner
 		public boolean isExactMatch()
 		{
 			return exactMatch;
+		}
+
+		public boolean isExactLenient()
+		{
+			return exactLenient;
 		}
 
 		public String getExactError()

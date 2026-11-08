@@ -133,4 +133,50 @@ public class AiEvalRunnerTest
 		assertEquals("已支付", runner.normalizeValue(" 已支付 "));
 		assertEquals("[binary]", runner.normalizeValue(new byte[] { 1, 2 }));
 	}
+
+	@Test
+	public void testNextCombination()
+	{
+		AiEvalRunner runner = new AiEvalRunner();
+
+		int[] indexes = new int[] { 0, 1 };
+		assertTrue(runner.nextCombination(indexes, 4));
+		assertEquals(0, indexes[0]);
+		assertEquals(2, indexes[1]);
+
+		assertTrue(runner.nextCombination(indexes, 4));
+		assertEquals(0, indexes[0]);
+		assertEquals(3, indexes[1]);
+
+		assertTrue(runner.nextCombination(indexes, 4));
+		assertEquals(1, indexes[0]);
+		assertEquals(2, indexes[1]);
+	}
+
+	@Test
+	public void testBuildRowKeysWithSubset()
+	{
+		AiEvalRunner runner = new AiEvalRunner();
+
+		AiEvalRunner.ResultRows rows = new AiEvalRunner.ResultRows();
+		rows.columnCount = 3;
+
+		java.util.List<String> first = new java.util.ArrayList<String>();
+		first.add("1");
+		first.add("A");
+		first.add("X");
+		rows.rows.add(first);
+
+		java.util.List<String> second = new java.util.ArrayList<String>();
+		second.add("2");
+		second.add("B");
+		second.add("Y");
+		rows.rows.add(second);
+
+		java.util.List<String> keys = runner.buildRowKeys(rows, new int[] { 1 });
+
+		assertEquals(2, keys.size());
+		assertEquals("1|A", keys.get(0));
+		assertEquals("1|B", keys.get(1));
+	}
 }

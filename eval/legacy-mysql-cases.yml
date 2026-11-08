@@ -317,7 +317,7 @@ cases:
 
   - name: 客单价
     dtbsSourceId: ac62b898b1a1b9248963
-    requirement: 平均每笔订单的成交金额，用订单总金额除以订单数
+    requirement: 全部订单的平均订单金额，用订单总金额除以订单笔数
     expectTables: [T_ORD_MAIN]
     expectFields: [ORD_AMT]
     referenceSql: SELECT SUM(ORD_AMT) / COUNT(*) AS avg_order_value FROM T_ORD_MAIN
@@ -359,10 +359,10 @@ cases:
 
   - name: 各等级最大单笔客户
     dtbsSourceId: ac62b898b1a1b9248963
-    requirement: 每个客户等级里订单金额最高的那个客户
+    requirement: 每个客户等级里订单金额最高的那个客户及其金额
     expectTables: [T_ORD_MAIN, T_CUST_MAIN]
     expectFields: [CUST_LVL, CUST_NM]
-    referenceSql: SELECT c.CUST_LVL, c.CUST_NM, MAX(o.ORD_AMT) AS max_amount FROM T_ORD_MAIN o JOIN T_CUST_MAIN c ON o.CUST_ID = c.ID GROUP BY c.CUST_LVL, c.CUST_NM ORDER BY c.CUST_LVL, max_amount DESC
+    referenceSql: SELECT CUST_LVL, CUST_NM, total_amount FROM (SELECT c.CUST_LVL, c.CUST_NM, SUM(o.ORD_AMT) AS total_amount, RANK() OVER (PARTITION BY c.CUST_LVL ORDER BY SUM(o.ORD_AMT) DESC) AS rk FROM T_ORD_MAIN o JOIN T_CUST_MAIN c ON o.CUST_ID = c.ID GROUP BY c.CUST_LVL, c.ID, c.CUST_NM) t WHERE rk = 1 ORDER BY CUST_LVL
 
   - name: 未发货订单数
     dtbsSourceId: ac62b898b1a1b9248963
