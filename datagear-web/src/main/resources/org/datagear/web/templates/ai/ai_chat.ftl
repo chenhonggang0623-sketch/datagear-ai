@@ -87,6 +87,34 @@
 								class="w-full font-monospace text-sm"></p-textarea>
 							<pre v-else class="surface-ground p-2 border-round overflow-auto m-0">{{message.sql}}</pre>
 						</div>
+						<div v-if="hasLineage(message.lineage)" class="chat-lineage text-sm surface-50 border-1 surface-border border-round p-2">
+							<div class="font-bold mb-1"><@spring.message code='ai.chat.lineage' /></div>
+							<div v-if="message.lineage.tables && message.lineage.tables.length">
+								<span class="text-color-secondary"><@spring.message code='ai.chat.lineageTables' />：</span>
+								{{message.lineage.tables.join("、")}}
+							</div>
+							<div v-if="message.lineage.timeConditions && message.lineage.timeConditions.length">
+								<span class="text-color-secondary"><@spring.message code='ai.chat.lineageTime' />：</span>
+								{{message.lineage.timeConditions.join("；")}}
+							</div>
+							<div v-if="message.lineage.filters && message.lineage.filters.length">
+								<span class="text-color-secondary"><@spring.message code='ai.chat.lineageFilters' />：</span>
+								{{message.lineage.filters.join("；")}}
+							</div>
+							<div v-if="message.lineage.groupBy && message.lineage.groupBy.length">
+								<span class="text-color-secondary"><@spring.message code='ai.chat.lineageGroup' />：</span>
+								{{message.lineage.groupBy.join("、")}}
+							</div>
+							<div v-if="message.lineage.orderBy && message.lineage.orderBy.length">
+								<span class="text-color-secondary"><@spring.message code='ai.chat.lineageOrder' />：</span>
+								{{message.lineage.orderBy.join("、")}}
+							</div>
+							<div v-if="message.lineage.limit">
+								<span class="text-color-secondary"><@spring.message code='ai.chat.lineageLimit' />：</span>
+								{{message.lineage.limit}}
+							</div>
+							<div class="text-color-secondary mt-1"><@spring.message code='ai.chat.lineageHint' /></div>
+						</div>
 						<div v-if="message.result" class="chat-result">
 							<div class="text-sm text-color-secondary mb-1">
 								<@spring.message code='ai.chat.resultSummary' />：{{message.result.rowCount}}
@@ -437,7 +465,7 @@
 			pm.messages.push({ role: "USER", content: question });
 
 			var current = { role: "ASSISTANT", content: "", sql: "", result: null, chart: null, error: "", recordId: null,
-				editing: false, running: false, sqlDraft: "" };
+				lineage: null, editing: false, running: false, sqlDraft: "" };
 			pm.messages.push(current);
 			po.scrollToBottom();
 
@@ -446,6 +474,19 @@
 				pm.asking = false;
 				po.scrollToBottom();
 			});
+		},
+
+		hasLineage: function(lineage)
+		{
+			if(!lineage)
+				return false;
+
+			return (lineage.tables && lineage.tables.length > 0)
+				|| (lineage.filters && lineage.filters.length > 0)
+				|| (lineage.timeConditions && lineage.timeConditions.length > 0)
+				|| (lineage.groupBy && lineage.groupBy.length > 0)
+				|| (lineage.orderBy && lineage.orderBy.length > 0)
+				|| lineage.limit;
 		},
 
 		onCopySql: function(message)
@@ -780,6 +821,7 @@
 			error: message.error || "",
 			chart: null,
 			result: null,
+			lineage: message.lineage || null,
 			editing: false,
 			running: false,
 			sqlDraft: ""
@@ -853,6 +895,7 @@
 				if(eventName == "sql")
 				{
 					current.sql = data.sql;
+					current.lineage = data.lineage || null;
 				}
 				else if(eventName == "result")
 				{

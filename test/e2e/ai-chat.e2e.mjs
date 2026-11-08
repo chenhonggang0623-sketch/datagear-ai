@@ -213,6 +213,8 @@ async function main()
 		const doneEvent = events.find(e => e.event === 'done');
 
 		log('收到 sql 事件', !!sqlEvent, sqlEvent && sqlEvent.data.sql);
+		log('返回计算口径', !!(sqlEvent && sqlEvent.data.lineage && sqlEvent.data.lineage.tables.length > 0),
+			sqlEvent && sqlEvent.data.lineage && sqlEvent.data.lineage.tables.join(','));
 		log('收到 result 事件', !!resultEvent,
 			resultEvent && `${resultEvent.data.rowCount} 行 / ${resultEvent.data.columns.length} 列`);
 		log('收到结论文本', events.some(e => e.event === 'delta'),
@@ -234,6 +236,10 @@ async function main()
 
 		const messages = await requestJson(`/ai/chat/session/messages?sessionId=${sessionId}`, undefined, 'GET');
 		log('消息已落库', Array.isArray(messages) && messages.length >= 2, `${messages.length} 条`);
+
+		const assistant = (messages || []).find(m => m.role === 'ASSISTANT' && m.sql);
+		log('历史消息带口径', !!(assistant && assistant.lineage && assistant.lineage.tables.length > 0),
+			assistant && assistant.lineage ? assistant.lineage.tables.join(',') : '无');
 
 		if (sqlEvent)
 		{

@@ -49,6 +49,7 @@ import org.datagear.ai.schema.SchemaProvider;
 import org.datagear.ai.schema.SemanticEntry;
 import org.datagear.ai.sql.AiSqlExecutor;
 import org.datagear.ai.sql.SqlExecutionResult;
+import org.datagear.ai.sql.SqlLineageExtractor;
 import org.datagear.ai.sql.SqlGenerationResult;
 import org.datagear.ai.sql.SqlGenerationService;
 import org.datagear.analysis.support.JsonSupport;
@@ -180,6 +181,8 @@ public class AiController extends AbstractDtbsSourceConnController
 	private DashboardHtmlBuilder dashboardHtmlBuilder = new DashboardHtmlBuilder();
 
 	private SchemaContextBuilder schemaContextBuilder = new SchemaContextBuilder();
+
+	private SqlLineageExtractor lineageExtractor = new SqlLineageExtractor();
 
 	public AiController()
 	{
@@ -653,7 +656,15 @@ public class AiController extends AbstractDtbsSourceConnController
 		User user = getCurrentUserNotAnonymous();
 		AiChatSessionEntity session = getOwnedChatSession(user, sessionId);
 
-		return this.aiChatMessageService.getBySession(session.getId());
+		List<AiChatMessageEntity> messages = this.aiChatMessageService.getBySession(session.getId());
+
+		for (AiChatMessageEntity message : messages)
+		{
+			if (!StringUtil.isEmpty(message.getSql()))
+				message.setLineage(this.lineageExtractor.extract(message.getSql()));
+		}
+
+		return messages;
 	}
 
 	/**
@@ -796,6 +807,7 @@ public class AiController extends AbstractDtbsSourceConnController
 				{
 					Map<String, Object> data = new LinkedHashMap<String, Object>();
 					data.put("sql", sql);
+					data.put("lineage", AiController.this.lineageExtractor.extract(sql));
 
 					sendEvent(emitter, "sql", data);
 				}

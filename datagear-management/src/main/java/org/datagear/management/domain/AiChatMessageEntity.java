@@ -68,6 +68,9 @@ public class AiChatMessageEntity extends AbstractStringIdEntity implements Creat
 	/** 失败原因 */
 	private String error;
 
+	/** 计算口径，非持久化字段，读取消息时按SQL即时提取 */
+	private Object lineage = null;
+
 	/** 创建时间 */
 	private Date createTime = null;
 
@@ -169,6 +172,16 @@ public class AiChatMessageEntity extends AbstractStringIdEntity implements Creat
 	public void setError(String error)
 	{
 		this.error = error;
+	}
+
+	public Object getLineage()
+	{
+		return lineage;
+	}
+
+	public void setLineage(Object lineage)
+	{
+		this.lineage = lineage;
 	}
 
 	@Override
