@@ -1055,6 +1055,7 @@ public class CoreConfigSupport implements ApplicationListener<ContextRefreshedEv
 		bean.setStatisticsProvider(this.aiSchemaProvider());
 		bean.setSemanticProvider(this.aiSemanticProvider());
 		bean.setPrecompileChecker(this.aiSqlPrecompileChecker());
+		bean.setResultEgressService(this.aiResultEgressService());
 
 		return bean;
 	}

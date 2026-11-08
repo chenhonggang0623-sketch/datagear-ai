@@ -204,10 +204,10 @@ cases:
 
   - name: 各支付方式金额
     dtbsSourceId: ac62b898b1a1b9248963
-    requirement: 每种支付方式收到的金额合计
+    requirement: 每种支付方式里支付成功的金额合计
     expectTables: [T_PAY_REC]
     expectFields: [PAY_WAY, PAY_AMT]
-    referenceSql: SELECT PAY_WAY, SUM(PAY_AMT) AS total_amount FROM T_PAY_REC GROUP BY PAY_WAY ORDER BY total_amount DESC
+    referenceSql: SELECT PAY_WAY, SUM(PAY_AMT) AS total_amount FROM T_PAY_REC WHERE STS_CD = '成功' GROUP BY PAY_WAY ORDER BY total_amount DESC
 
   - name: 承运商发货量
     dtbsSourceId: ac62b898b1a1b9248963
@@ -284,7 +284,7 @@ cases:
     requirement: 订单数量最多的五个客户
     expectTables: [T_ORD_MAIN, T_CUST_MAIN]
     expectFields: [CUST_NM]
-    referenceSql: SELECT c.CUST_NM, COUNT(*) AS cnt FROM T_ORD_MAIN o JOIN T_CUST_MAIN c ON o.CUST_ID = c.ID GROUP BY c.CUST_NM ORDER BY cnt DESC, c.CUST_NM LIMIT 5
+    referenceSql: SELECT c.CUST_NM, COUNT(*) AS cnt FROM T_ORD_MAIN o JOIN T_CUST_MAIN c ON o.CUST_ID = c.ID GROUP BY c.ID, c.CUST_NM ORDER BY cnt DESC, c.CUST_NM LIMIT 5
 
   - name: 各区域门店与订单
     dtbsSourceId: ac62b898b1a1b9248963

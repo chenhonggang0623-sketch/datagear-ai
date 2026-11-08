@@ -1142,3 +1142,22 @@ eval/run-eval.sh eval/generated/retail-postgresql-cases.yml
 - 多余输出列：在参照列之外追加 `ID`、`ORD_NO`，严格 EX 判不一致，业务上不影响使用。
 - 精度不一致：`ROUND(AVG(...), 2)` 与参照 4 位小数比对不上。
 - 口径歧义：`COUNT(DISTINCT PROD_NM)` 与 `COUNT(*)` 之争。
+
+### 枚举取值注入与第三轮基线（2026-11-08）
+
+根因定位：第二轮失败中占比最高的一类是模型臆造枚举值（`STS_CD = 'CANCELED' / 'SUCCESS' / 'PAID' / 'S'`）。原因是 `AiProviderEntity.sampleStats` 为 `false`——采样代码（`DtbsSourceSchemaProvider.fillSampleValues`）与提示词渲染（`SchemaContextBuilder`）早已存在，但开关从未打开。
+
+同时补了一处策略漏洞：SQL 生成路径的列统计只检查 `provider.sampleStats`，未检查数据源外发白名单，与 chat 路径不一致。列统计含真实取值样本，与结果行同属外发数据，现统一由 `AiResultEgressService` 把关（`SqlGenerationService.buildStatistics`）。新增单元测试 2 项：外发关闭时不注入、打开时注入。
+
+第三轮（开启 `sampleStats` + 数据源外发白名单后，其余不变）：
+
+| 轮次 | 用例 | 表命中 | 字段命中 | EX | 平均耗时 |
+|---|---:|---:|---:|---:|---:|
+| 第二轮（采样关闭） | 51（1 限流） | 94% | 98% | 70% | 12.7s |
+| 第三轮（采样开启） | 51 | 98% | 98% | 40/51 = 78% | 12.8s |
+
+枚举类失败全部消失，验证了「模型不知道列里有什么值」这一判断。剩余失败的性质变化：不再是取错值，而是逻辑与口径问题——
+
+- 真实逻辑错误：`COUNT(DISTINCT CUST_ID) ... GROUP BY CUST_ID HAVING COUNT >= 2` 返回每个客户一行而非一个总数；`INNER JOIN` 后用 `COUNT(s.ID)` 统计门店数，把订单行当成门店。
+- 多余输出列：在参照列之外追加 ID 列，严格 EX 判不一致。
+- 参照口径被我写弱的两处已修正：`客户订单数排行` 按客户ID分组（原先按姓名分组会合并同名客户）；`各支付方式金额` 明确为「支付成功的金额合计」并在需求文本中写明。

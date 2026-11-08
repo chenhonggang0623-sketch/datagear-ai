@@ -42,6 +42,7 @@ import org.datagear.ai.schema.TextKeywords;
 import org.datagear.management.domain.AiGenRecordEntity;
 import org.datagear.management.domain.AiProviderEntity;
 import org.datagear.management.service.AiGenRecordService;
+import org.datagear.management.service.AiResultEgressService;
 import org.datagear.meta.SimpleTable;
 import org.datagear.meta.Table;
 import org.datagear.util.IDUtil;
@@ -113,6 +114,8 @@ public class SqlGenerationService
 	private SqlPrecompileChecker precompileChecker;
 
 	private AiGenRecordService genRecordService;
+
+	private AiResultEgressService resultEgressService;
 
 	private SlidingWindowRateLimiter rateLimiter = new SlidingWindowRateLimiter();
 
@@ -223,10 +226,19 @@ public class SqlGenerationService
 	{
 		return genRecordService;
 	}
-
 	public void setGenRecordService(AiGenRecordService genRecordService)
 	{
 		this.genRecordService = genRecordService;
+	}
+
+	public AiResultEgressService getResultEgressService()
+	{
+		return resultEgressService;
+	}
+
+	public void setResultEgressService(AiResultEgressService resultEgressService)
+	{
+		this.resultEgressService = resultEgressService;
 	}
 
 	public SlidingWindowRateLimiter getRateLimiter()
@@ -540,7 +552,11 @@ public class SqlGenerationService
 	protected Map<String, List<ColumnStatistics>> buildStatistics(AiProviderEntity provider, String schemaId,
 			List<Table> tables)
 	{
+		// 列统计含真实取值样本，与结果行同属外发敏感数据，必须共用同一外发白名单开关
 		if (!provider.isSampleStats() || this.statisticsProvider == null)
+			return null;
+
+		if (this.resultEgressService != null && !this.resultEgressService.isEnabled(schemaId))
 			return null;
 
 		Map<String, List<ColumnStatistics>> statistics = new HashMap<String, List<ColumnStatistics>>();

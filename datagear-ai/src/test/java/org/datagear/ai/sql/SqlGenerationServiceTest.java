@@ -217,6 +217,70 @@ public class SqlGenerationServiceTest
 	}
 
 	@Test
+	public void testStatisticsOmittedWhenEgressDisabled()
+	{
+		StubAiClient client = new StubAiClient("SELECT 1 FROM t_order");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+		service.setStatisticsProvider((schemaId, tableName) -> Arrays.asList(new ColumnStatistics("id")));
+		service.setResultEgressService(egress(false));
+
+		AiProviderEntity provider = provider();
+		provider.setSampleStats(true);
+
+		SqlGenerationResult result = service.generate(provider, "u1", "s1", Arrays.asList("t_order"), "查询订单");
+
+		assertTrue(result.isSuccess());
+		assertFalse(client.getLastRequest().getUserPrompt().contains("统计信息"));
+	}
+
+	@Test
+	public void testStatisticsIncludedWhenEgressEnabled()
+	{
+		StubAiClient client = new StubAiClient("SELECT 1 FROM t_order");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+		service.setStatisticsProvider((schemaId, tableName) ->
+		{
+			ColumnStatistics stat = new ColumnStatistics("id");
+			stat.setRowCount(10);
+			stat.setNonNullCount(10);
+			stat.setSampleValues(Arrays.asList("已支付", "待支付"));
+
+			return Arrays.asList(stat);
+		});
+		service.setResultEgressService(egress(true));
+
+		AiProviderEntity provider = provider();
+		provider.setSampleStats(true);
+
+		SqlGenerationResult result = service.generate(provider, "u1", "s1", Arrays.asList("t_order"), "查询订单");
+
+		assertTrue(result.isSuccess());
+		assertTrue(client.getLastRequest().getUserPrompt().contains("已支付"));
+	}
+
+	protected org.datagear.management.service.AiResultEgressService egress(boolean enabled)
+	{
+		return new org.datagear.management.service.AiResultEgressService()
+		{
+			@Override
+			public boolean isEnabled(String schemaId)
+			{
+				return enabled;
+			}
+
+			@Override
+			public boolean setEnabled(String schemaId, boolean value)
+			{
+				return true;
+			}
+		};
+	}
+
+	@Test
 	public void testTableNotFound()
 	{
 		StubAiClient client = new StubAiClient("SELECT 1");
