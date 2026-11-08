@@ -266,14 +266,18 @@ async function main()
 			resultEvent && `${resultEvent.data.rowCount} 行 / ${resultEvent.data.columns.length} 列`);
 		log('收到分析结论', !!answer, answer.substring(0, 30));
 		log('流正常结束', !!doneEvent && doneEvent.data.success === true, errorEvent && errorEvent.data.message);
+		log('返回生成记录ID', !!(doneEvent && doneEvent.data.recordId), doneEvent && doneEvent.data.recordId);
 
 		if (!sqlEvent || !resultEvent || !doneEvent || doneEvent.data.success !== true)
 			throw new Error('提问链路未完成，终止后续验证');
 
+		const recordId = doneEvent.data.recordId;
+
 		const dataSet = await requestJson('/ai/chat/saveDataSet', {
 			dtbsSourceId,
 			sql: sqlEvent.data.sql,
-			name: 'E2E-AI闭环-数据集'
+			name: 'E2E-AI闭环-数据集',
+			recordId
 		});
 		cleanup.dataSetId = dataSet.id;
 		log('存为数据集', !!dataSet.id, dataSet.id);
@@ -289,10 +293,16 @@ async function main()
 			sql: sqlEvent.data.sql,
 			columns: resultEvent.data.columns,
 			rows: resultEvent.data.rows,
-			truncated: resultEvent.data.truncated === true
+			truncated: resultEvent.data.truncated === true,
+			recordId
 		});
 		cleanup.dashboardId = report.dashboardId;
 		log('存为看板', report.success === true && !!report.dashboardId, report.error || report.dashboardId);
+
+		const records = await requestJson('/ai/gen/record', {});
+		const adoptedRecord = (records.items || []).find(r => r.id === recordId);
+		log('保存后标记采纳', !!adoptedRecord && adoptedRecord.adopted === true,
+			adoptedRecord ? String(adoptedRecord.adopted) : '记录未找到');
 
 		if (report.dashboardId)
 		{
