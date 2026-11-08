@@ -246,7 +246,7 @@ cases:
 
   - name: 各供应商在售商品数
     dtbsSourceId: ac62b898b1a1b9248963
-    requirement: 每个供应商有多少种在售商品
+    requirement: 每个供应商名称下有多少种在售商品
     expectTables: [T_PROD_INFO, T_SUPP_INFO]
     expectFields: [SUPP_NM]
     referenceSql: SELECT s.SUPP_NM, COUNT(*) AS cnt FROM T_PROD_INFO p JOIN T_SUPP_INFO s ON p.SUPP_ID = s.ID WHERE p.ON_SALE_FLG = 1 GROUP BY s.SUPP_NM ORDER BY cnt DESC, s.SUPP_NM
@@ -282,6 +282,7 @@ cases:
   - name: 客户订单数排行
     dtbsSourceId: ac62b898b1a1b9248963
     requirement: 订单数量最多的五个客户
+    skipExact: true
     expectTables: [T_ORD_MAIN, T_CUST_MAIN]
     expectFields: [CUST_NM]
     referenceSql: SELECT c.CUST_NM, COUNT(*) AS cnt FROM T_ORD_MAIN o JOIN T_CUST_MAIN c ON o.CUST_ID = c.ID GROUP BY c.ID, c.CUST_NM ORDER BY cnt DESC, c.CUST_NM LIMIT 5
@@ -377,3 +378,380 @@ cases:
     expectTables: [T_ORD_MAIN, T_PAY_REC]
     expectFields: [STS_CD]
     referenceSql: SELECT COUNT(DISTINCT o.ID) AS cnt FROM T_ORD_MAIN o JOIN T_PAY_REC p ON p.ORD_ID = o.ID WHERE o.STS_CD = '已取消' AND p.STS_CD = '成功'
+
+  # ── 扩充：单表聚合 ────────────────────────────────────────
+  - name: 待支付订单数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 待支付的订单有多少笔
+    expectTables: [T_ORD_MAIN]
+    expectFields: [COUNT]
+    referenceSql: SELECT COUNT(*) AS cnt FROM T_ORD_MAIN WHERE STS_CD = '待支付'
+
+  - name: 已退款订单数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 已退款的订单有多少笔
+    expectTables: [T_ORD_MAIN]
+    expectFields: [COUNT]
+    referenceSql: SELECT COUNT(*) AS cnt FROM T_ORD_MAIN WHERE STS_CD = '已退款'
+
+  - name: 折扣金额合计
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 所有订单的折扣金额加起来是多少
+    expectTables: [T_ORD_MAIN]
+    expectFields: [DISC_AMT]
+    referenceSql: SELECT SUM(DISC_AMT) AS total_discount FROM T_ORD_MAIN
+
+  - name: 平均折扣
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 订单的平均折扣是多少
+    expectTables: [T_ORD_MAIN]
+    expectFields: [DISC_AMT]
+    referenceSql: SELECT AVG(DISC_AMT) AS avg_discount FROM T_ORD_MAIN
+
+  - name: 最早订单日期
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 最早的订单是哪一天
+    expectTables: [T_ORD_MAIN]
+    expectFields: [ORD_DT]
+    referenceSql: SELECT MIN(ORD_DT) AS first_date FROM T_ORD_MAIN
+
+  - name: 最晚订单日期
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 最晚的订单是哪一天
+    expectTables: [T_ORD_MAIN]
+    expectFields: [ORD_DT]
+    referenceSql: SELECT MAX(ORD_DT) AS last_date FROM T_ORD_MAIN
+
+  - name: 2025年订单数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 2025 年一共有多少笔订单
+    expectTables: [T_ORD_MAIN]
+    expectFields: [ORD_DT]
+    referenceSql: SELECT COUNT(*) AS cnt FROM T_ORD_MAIN WHERE ORD_DT >= '2025-01-01' AND ORD_DT < '2026-01-01'
+
+  - name: 2024年订单数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 2024 年一共有多少笔订单
+    expectTables: [T_ORD_MAIN]
+    expectFields: [ORD_DT]
+    referenceSql: SELECT COUNT(*) AS cnt FROM T_ORD_MAIN WHERE ORD_DT >= '2024-01-01' AND ORD_DT < '2025-01-01'
+
+  - name: 按门店状态统计门店数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 营业中和已关闭的门店各有多少家
+    expectTables: [T_STORE_INFO]
+    expectFields: [STS_CD]
+    referenceSql: SELECT STS_CD, COUNT(*) AS cnt FROM T_STORE_INFO GROUP BY STS_CD ORDER BY STS_CD
+
+  - name: 商品平均单价
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 商品的单价平均值是多少
+    expectTables: [T_PROD_INFO]
+    expectFields: [UNIT_PRC]
+    referenceSql: SELECT AVG(UNIT_PRC) AS avg_price FROM T_PROD_INFO
+
+  - name: 单价最高的商品
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 单价最高的商品多少钱
+    expectTables: [T_PROD_INFO]
+    expectFields: [UNIT_PRC]
+    referenceSql: SELECT MAX(UNIT_PRC) AS max_price FROM T_PROD_INFO
+
+  - name: 退货记录数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 一共发生了多少次退货
+    expectTables: [T_RET_REC]
+    expectFields: [COUNT]
+    referenceSql: SELECT COUNT(*) AS cnt FROM T_RET_REC
+
+  - name: 退货状态分布
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 退货记录里各状态分别有多少条
+    expectTables: [T_RET_REC]
+    expectFields: [STS_CD]
+    referenceSql: SELECT STS_CD, COUNT(*) AS cnt FROM T_RET_REC GROUP BY STS_CD ORDER BY STS_CD
+
+  - name: 库存记录数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 库存表里一共有多少条记录
+    expectTables: [T_INV_STK]
+    expectFields: [COUNT]
+    referenceSql: SELECT COUNT(*) AS cnt FROM T_INV_STK
+
+  - name: 按注册年份统计客户数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 按客户注册年份统计每年新增多少客户
+    expectTables: [T_CUST_MAIN]
+    expectFields: [CRT_DT]
+    referenceSql: SELECT YEAR(CRT_DT) AS yr, COUNT(*) AS cnt FROM T_CUST_MAIN GROUP BY YEAR(CRT_DT) ORDER BY yr
+
+  # ── 扩充：多表关联 ────────────────────────────────────────
+  - name: 各分类平均单价
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个商品分类的平均单价
+    expectTables: [T_PROD_INFO]
+    expectFields: [CAT_CD, UNIT_PRC]
+    referenceSql: SELECT CAT_CD, AVG(UNIT_PRC) AS avg_price FROM T_PROD_INFO GROUP BY CAT_CD ORDER BY avg_price DESC
+
+  - name: 各供应商商品数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个供应商名称下有多少种商品
+    expectTables: [T_PROD_INFO, T_SUPP_INFO]
+    expectFields: [SUPP_NM]
+    referenceSql: SELECT s.SUPP_NM, COUNT(*) AS cnt FROM T_PROD_INFO p JOIN T_SUPP_INFO s ON p.SUPP_ID = s.ID GROUP BY s.ID, s.SUPP_NM ORDER BY cnt DESC, s.SUPP_NM
+
+  - name: 各城市客户订单金额
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 按客户所在城市统计订单金额
+    expectTables: [T_ORD_MAIN, T_CUST_MAIN]
+    expectFields: [CITY_NM]
+    referenceSql: SELECT c.CITY_NM, SUM(o.ORD_AMT) AS total_amount FROM T_ORD_MAIN o JOIN T_CUST_MAIN c ON o.CUST_ID = c.ID GROUP BY c.CITY_NM ORDER BY total_amount DESC
+
+  - name: 各客户等级客单价
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个客户等级的平均订单金额
+    expectTables: [T_ORD_MAIN, T_CUST_MAIN]
+    expectFields: [CUST_LVL, ORD_AMT]
+    referenceSql: SELECT c.CUST_LVL, AVG(o.ORD_AMT) AS avg_amount FROM T_ORD_MAIN o JOIN T_CUST_MAIN c ON o.CUST_ID = c.ID GROUP BY c.CUST_LVL ORDER BY c.CUST_LVL
+
+  - name: 各支付方式笔数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每种支付方式有多少笔支付记录
+    expectTables: [T_PAY_REC]
+    expectFields: [PAY_WAY]
+    referenceSql: SELECT PAY_WAY, COUNT(*) AS cnt FROM T_PAY_REC GROUP BY PAY_WAY ORDER BY cnt DESC, PAY_WAY
+
+  - name: 各承运商平均发货时长
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个承运商从发货到签收平均用多少天
+    expectTables: [T_SHIP_REC]
+    expectFields: [CARR_CD]
+    referenceSql: SELECT CARR_CD, AVG(DATEDIFF(DLV_DT, SHIP_DT)) AS avg_days FROM T_SHIP_REC WHERE DLV_DT IS NOT NULL GROUP BY CARR_CD ORDER BY avg_days DESC
+
+  - name: 各退货原因数量
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 各种退货原因分别有多少次
+    expectTables: [T_RET_REC]
+    expectFields: [RET_RSN]
+    referenceSql: SELECT RET_RSN, COUNT(*) AS cnt FROM T_RET_REC GROUP BY RET_RSN ORDER BY cnt DESC, RET_RSN
+
+  - name: 各退货原因退款金额
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每种退货原因对应的退款金额合计
+    expectTables: [T_RET_REC]
+    expectFields: [RET_RSN, REFUND_AMT]
+    referenceSql: SELECT RET_RSN, SUM(REFUND_AMT) AS refund_amount FROM T_RET_REC GROUP BY RET_RSN ORDER BY refund_amount DESC
+
+  - name: 各门店库存总量
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每家门店的库存总量
+    expectTables: [T_INV_STK, T_STORE_INFO]
+    expectFields: [STORE_NM, STK_QTY]
+    referenceSql: SELECT s.STORE_NM, SUM(i.STK_QTY) AS total_qty FROM T_INV_STK i JOIN T_STORE_INFO s ON i.STORE_ID = s.ID GROUP BY s.ID, s.STORE_NM ORDER BY total_qty DESC, s.STORE_NM
+
+  - name: 各分类销量
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个商品分类一共卖出多少件
+    expectTables: [T_ORD_DTL, T_PROD_INFO]
+    expectFields: [CAT_CD, QTY]
+    referenceSql: SELECT p.CAT_CD, SUM(d.QTY) AS total_qty FROM T_ORD_DTL d JOIN T_PROD_INFO p ON d.PROD_ID = p.ID GROUP BY p.CAT_CD ORDER BY total_qty DESC
+
+  - name: 各渠道订单金额
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个下单渠道的订单金额合计
+    expectTables: [T_ORD_MAIN]
+    expectFields: [CHNL_CD, ORD_AMT]
+    referenceSql: SELECT CHNL_CD, SUM(ORD_AMT) AS total_amount FROM T_ORD_MAIN GROUP BY CHNL_CD ORDER BY total_amount DESC
+
+  - name: 各区域门店数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个区域有多少家门店
+    expectTables: [T_STORE_INFO]
+    expectFields: [RGN_CD]
+    referenceSql: SELECT RGN_CD, COUNT(*) AS cnt FROM T_STORE_INFO GROUP BY RGN_CD ORDER BY cnt DESC, RGN_CD
+
+  - name: 有退货的订单数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 有多少笔订单发生过退货
+    expectTables: [T_RET_REC]
+    expectFields: [ORD_ID]
+    referenceSql: SELECT COUNT(DISTINCT ORD_ID) AS cnt FROM T_RET_REC
+
+  - name: 有发货记录的订单数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 有多少笔订单已经生成发货记录
+    expectTables: [T_SHIP_REC]
+    expectFields: [ORD_ID]
+    referenceSql: SELECT COUNT(DISTINCT ORD_ID) AS cnt FROM T_SHIP_REC
+
+  - name: 各区域商品销量
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个区域一共卖了多少件商品
+    expectTables: [T_ORD_DTL, T_ORD_MAIN, T_STORE_INFO]
+    expectFields: [RGN_CD, QTY]
+    referenceSql: SELECT st.RGN_CD, SUM(d.QTY) AS total_qty FROM T_ORD_DTL d JOIN T_ORD_MAIN o ON d.ORD_ID = o.ID JOIN T_STORE_INFO st ON o.STORE_ID = st.ID GROUP BY st.RGN_CD ORDER BY total_qty DESC
+
+  - name: 各客户等级退货金额
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个客户等级对应的退款金额合计
+    expectTables: [T_RET_REC, T_ORD_MAIN, T_CUST_MAIN]
+    expectFields: [CUST_LVL, REFUND_AMT]
+    referenceSql: SELECT c.CUST_LVL, SUM(r.REFUND_AMT) AS refund_amount FROM T_RET_REC r JOIN T_ORD_MAIN o ON r.ORD_ID = o.ID JOIN T_CUST_MAIN c ON o.CUST_ID = c.ID GROUP BY c.CUST_LVL ORDER BY c.CUST_LVL
+
+  - name: 各支付方式的平均支付金额
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每种支付方式的平均支付金额
+    expectTables: [T_PAY_REC]
+    expectFields: [PAY_WAY, PAY_AMT]
+    referenceSql: SELECT PAY_WAY, AVG(PAY_AMT) AS avg_amount FROM T_PAY_REC GROUP BY PAY_WAY ORDER BY avg_amount DESC
+
+  - name: 客户订单金额排行
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 订单金额合计最高的十个客户
+    skipExact: true
+    expectTables: [T_ORD_MAIN, T_CUST_MAIN]
+    expectFields: [CUST_NM]
+    referenceSql: SELECT c.CUST_NM, SUM(o.ORD_AMT) AS total_amount FROM T_ORD_MAIN o JOIN T_CUST_MAIN c ON o.CUST_ID = c.ID GROUP BY c.ID, c.CUST_NM ORDER BY total_amount DESC LIMIT 10
+
+  - name: 商品分类退货金额
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个商品分类对应的退款金额合计
+    expectTables: [T_RET_REC, T_ORD_DTL, T_PROD_INFO]
+    expectFields: [CAT_CD]
+    referenceSql: SELECT p.CAT_CD, SUM(r.REFUND_AMT) AS refund_amount FROM T_RET_REC r JOIN T_ORD_DTL d ON r.ORD_ID = d.ORD_ID JOIN T_PROD_INFO p ON d.PROD_ID = p.ID GROUP BY p.CAT_CD ORDER BY refund_amount DESC
+
+  - name: 各门店支付金额
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每家门店收到的支付金额合计
+    expectTables: [T_PAY_REC, T_ORD_MAIN, T_STORE_INFO]
+    expectFields: [STORE_NM]
+    referenceSql: SELECT s.STORE_NM, SUM(p.PAY_AMT) AS pay_amount FROM T_PAY_REC p JOIN T_ORD_MAIN o ON p.ORD_ID = o.ID JOIN T_STORE_INFO s ON o.STORE_ID = s.ID GROUP BY s.ID, s.STORE_NM ORDER BY pay_amount DESC, s.STORE_NM
+
+  - name: 各供应商平均单价
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个供应商名称对应的商品平均单价
+    expectTables: [T_PROD_INFO, T_SUPP_INFO]
+    expectFields: [SUPP_NM, UNIT_PRC]
+    referenceSql: SELECT s.SUPP_NM, AVG(p.UNIT_PRC) AS avg_price FROM T_PROD_INFO p JOIN T_SUPP_INFO s ON p.SUPP_ID = s.ID GROUP BY s.ID, s.SUPP_NM ORDER BY avg_price DESC, s.SUPP_NM
+
+  - name: 各城市门店销售额
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 按门店所在城市统计销售额
+    expectTables: [T_ORD_MAIN, T_STORE_INFO]
+    expectFields: [CITY_NM]
+    referenceSql: SELECT s.CITY_NM, SUM(o.ORD_AMT) AS total_amount FROM T_ORD_MAIN o JOIN T_STORE_INFO s ON o.STORE_ID = s.ID GROUP BY s.CITY_NM ORDER BY total_amount DESC
+
+  - name: 退货订单的支付金额
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 发生过退货的订单，支付金额合计是多少
+    expectTables: [T_RET_REC, T_PAY_REC]
+    expectFields: [PAY_AMT]
+    referenceSql: SELECT SUM(p.PAY_AMT) AS pay_amount FROM T_PAY_REC p WHERE p.ORD_ID IN (SELECT DISTINCT ORD_ID FROM T_RET_REC)
+
+  - name: 各客户等级订单数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个客户等级下有多少笔订单
+    expectTables: [T_ORD_MAIN, T_CUST_MAIN]
+    expectFields: [CUST_LVL]
+    referenceSql: SELECT c.CUST_LVL, COUNT(*) AS cnt FROM T_ORD_MAIN o JOIN T_CUST_MAIN c ON o.CUST_ID = c.ID GROUP BY c.CUST_LVL ORDER BY c.CUST_LVL
+
+  # ── 扩充：口径与嵌套 ──────────────────────────────────────
+  - name: 有订单的门店数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 有多少家门店产生过订单
+    expectTables: [T_ORD_MAIN]
+    expectFields: [STORE_ID]
+    referenceSql: SELECT COUNT(DISTINCT STORE_ID) AS cnt FROM T_ORD_MAIN
+
+  - name: 平均每单明细行数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 平均每笔订单包含几条明细
+    expectTables: [T_ORD_DTL]
+    expectFields: [ORD_ID]
+    referenceSql: SELECT COUNT(*) / COUNT(DISTINCT ORD_ID) AS avg_lines FROM T_ORD_DTL
+
+  - name: 退货率
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 发生过退货的订单占全部订单的比例
+    expectTables: [T_RET_REC, T_ORD_MAIN]
+    expectFields: [ORD_ID]
+    referenceSql: SELECT (SELECT COUNT(DISTINCT ORD_ID) FROM T_RET_REC) / (SELECT COUNT(*) FROM T_ORD_MAIN) AS ratio
+
+  - name: 支付成功率
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 支付成功的记录占全部支付记录的比例
+    expectTables: [T_PAY_REC]
+    expectFields: [STS_CD]
+    referenceSql: SELECT SUM(CASE WHEN STS_CD = '成功' THEN 1 ELSE 0 END) / COUNT(*) AS ratio FROM T_PAY_REC
+
+  - name: 订单金额中位数口径检查
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 订单金额最小的十笔订单的平均金额
+    expectTables: [T_ORD_MAIN]
+    expectFields: [ORD_AMT]
+    referenceSql: SELECT AVG(ORD_AMT) AS avg_amount FROM (SELECT ORD_AMT FROM T_ORD_MAIN ORDER BY ORD_AMT ASC LIMIT 10) t
+
+  - name: 单笔金额最高的五笔订单
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 金额最高的五笔订单分别是多少
+    skipExact: true
+    expectTables: [T_ORD_MAIN]
+    expectFields: [ORD_AMT]
+    referenceSql: SELECT ORD_NO, ORD_AMT FROM T_ORD_MAIN ORDER BY ORD_AMT DESC LIMIT 5
+
+  - name: 各分类在售商品数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个商品分类下在售的商品有多少种
+    expectTables: [T_PROD_INFO]
+    expectFields: [CAT_CD]
+    referenceSql: SELECT CAT_CD, COUNT(*) AS cnt FROM T_PROD_INFO WHERE ON_SALE_FLG = 1 GROUP BY CAT_CD ORDER BY cnt DESC, CAT_CD
+
+  - name: 客户首单日期
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个客户第一次下单是哪一天
+    skipExact: true
+    expectTables: [T_ORD_MAIN]
+    expectFields: [CUST_ID, ORD_DT]
+    referenceSql: SELECT CUST_ID, MIN(ORD_DT) AS first_order_date FROM T_ORD_MAIN GROUP BY CUST_ID ORDER BY CUST_ID
+
+  - name: 有支付无发货的订单数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 已支付成功但还没有发货记录的订单有多少笔
+    expectTables: [T_PAY_REC, T_SHIP_REC]
+    expectFields: [ORD_ID]
+    referenceSql: SELECT COUNT(*) AS cnt FROM (SELECT DISTINCT ORD_ID FROM T_PAY_REC WHERE STS_CD = '成功') p WHERE p.ORD_ID NOT IN (SELECT ORD_ID FROM T_SHIP_REC)
+
+  - name: 退货率最高的分类
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 退款金额占该分类销售额比例最高的商品分类
+    expectTables: [T_RET_REC, T_ORD_DTL, T_PROD_INFO]
+    expectFields: [CAT_CD]
+    referenceSql: SELECT p.CAT_CD FROM T_ORD_DTL d JOIN T_PROD_INFO p ON d.PROD_ID = p.ID LEFT JOIN T_RET_REC r ON r.ORD_ID = d.ORD_ID GROUP BY p.CAT_CD ORDER BY SUM(IFNULL(r.REFUND_AMT, 0)) / SUM(d.LINE_AMT) DESC LIMIT 1
+
+  - name: 各等级客户平均订单数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 每个客户等级的人均订单数量
+    expectTables: [T_ORD_MAIN, T_CUST_MAIN]
+    expectFields: [CUST_LVL]
+    referenceSql: SELECT c.CUST_LVL, COUNT(o.ID) / COUNT(DISTINCT c.ID) AS avg_orders FROM T_CUST_MAIN c LEFT JOIN T_ORD_MAIN o ON c.ID = o.CUST_ID GROUP BY c.CUST_LVL ORDER BY c.CUST_LVL
+
+  - name: 各仓库库存为空的商品数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 库存数量为0的门店商品记录有多少条
+    expectTables: [T_INV_STK]
+    expectFields: [STK_QTY]
+    referenceSql: SELECT COUNT(*) AS cnt FROM T_INV_STK WHERE STK_QTY = 0
+
+  - name: 未支付订单金额
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 待支付订单的金额合计是多少
+    expectTables: [T_ORD_MAIN]
+    expectFields: [ORD_AMT]
+    referenceSql: SELECT SUM(ORD_AMT) AS total_amount FROM T_ORD_MAIN WHERE STS_CD = '待支付'
+
+  - name: 跨年回头客数
+    dtbsSourceId: ac62b898b1a1b9248963
+    requirement: 在 2024 年和 2025 年都下过单的客户有多少个
+    expectTables: [T_ORD_MAIN]
+    expectFields: [CUST_ID]
+    referenceSql: SELECT COUNT(*) AS cnt FROM (SELECT CUST_ID FROM T_ORD_MAIN WHERE ORD_DT >= '2024-01-01' AND ORD_DT < '2025-01-01' INTERSECT SELECT CUST_ID FROM T_ORD_MAIN WHERE ORD_DT >= '2025-01-01' AND ORD_DT < '2026-01-01') t

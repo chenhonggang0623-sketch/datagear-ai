@@ -112,6 +112,30 @@ public class AiEvalRunnerTest
 	}
 
 	@Test
+	public void testLoadCasesWithSkipExact() throws Exception
+	{
+		String yaml = "cases:\n" //
+				+ "  - name: tie-sensitive\n" //
+				+ "    dtbsSourceId: s1\n" //
+				+ "    requirement: 订单数最多的五个客户\n" //
+				+ "    skipExact: true\n" //
+				+ "    referenceSql: SELECT 1\n" //
+				+ "  - name: normal\n" //
+				+ "    dtbsSourceId: s1\n" //
+				+ "    requirement: 订单总数\n" //
+				+ "    referenceSql: SELECT 2\n";
+
+		File file = File.createTempFile("ai-eval-skip", ".yml");
+		file.deleteOnExit();
+		Files.write(file.toPath(), yaml.getBytes(StandardCharsets.UTF_8));
+
+		List<AiEvalRunner.EvalCase> cases = new AiEvalRunner().loadCases(file);
+
+		assertTrue(cases.get(0).isSkipExact());
+		assertFalse(cases.get(1).isSkipExact());
+	}
+
+	@Test
 	public void testMeetsThresholdsWithExact()
 	{
 		AiEvalRunner runner = new AiEvalRunner();

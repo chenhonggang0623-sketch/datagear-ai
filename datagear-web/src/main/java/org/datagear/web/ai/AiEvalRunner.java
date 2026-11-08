@@ -291,6 +291,7 @@ public class AiEvalRunner implements CommandLineRunner
 				evalCase.expectTables = asStringList(map.get("expectTables"));
 				evalCase.expectFields = asStringList(map.get("expectFields"));
 				evalCase.referenceSql = asString(map.get("referenceSql"));
+				evalCase.skipExact = "true".equalsIgnoreCase(asString(map.get("skipExact")));
 				evalCase.dialect = asString(map.get("dialect"));
 
 				if (StringUtil.isEmpty(evalCase.dialect))
@@ -644,7 +645,8 @@ public class AiEvalRunner implements CommandLineRunner
 	{
 		EvalCase evalCase = result.evalCase;
 
-		if (evalCase == null || StringUtil.isEmpty(evalCase.referenceSql) || StringUtil.isEmpty(result.sql))
+		if (evalCase == null || evalCase.skipExact || StringUtil.isEmpty(evalCase.referenceSql)
+				|| StringUtil.isEmpty(result.sql))
 			return;
 
 		result.exactChecked = true;
@@ -1280,6 +1282,9 @@ public class AiEvalRunner implements CommandLineRunner
 		/** 参照SQL，配置后按执行结果比对计算准确率 */
 		private String referenceSql = null;
 
+		/** 是否跳过结果比对，用于并列导致答案不唯一的用例 */
+		private boolean skipExact = false;
+
 		/** 数据库方言 */
 		private String dialect = "";
 
@@ -1329,6 +1334,11 @@ public class AiEvalRunner implements CommandLineRunner
 		public boolean isChat()
 		{
 			return chat;
+		}
+
+		public boolean isSkipExact()
+		{
+			return skipExact;
 		}
 	}
 
