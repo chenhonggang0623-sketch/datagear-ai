@@ -195,6 +195,9 @@ public static class AiChatReportForm
 	/** 结果是否被截断 */
 	private boolean truncated = false;
 
+	/** 关联的AI生成记录ID，为空时不标记采纳 */
+	private String recordId;
+
 	public AiChatReportForm()
 	{
 		super();
@@ -269,6 +272,16 @@ public static class AiChatReportForm
 	{
 		this.truncated = truncated;
 	}
+
+	public String getRecordId()
+	{
+		return recordId;
+	}
+
+	public void setRecordId(String recordId)
+	{
+		this.recordId = recordId;
+	}
 }
 
 public static class AiChatSaveDataSetForm
@@ -282,9 +295,22 @@ public static class AiChatSaveDataSetForm
 	/** 数据集名称 */
 	private String name;
 
+	/** 关联的AI生成记录ID，为空时不标记采纳 */
+	private String recordId;
+
 	public AiChatSaveDataSetForm()
 	{
 		super();
+	}
+
+	public String getRecordId()
+	{
+		return recordId;
+	}
+
+	public void setRecordId(String recordId)
+	{
+		this.recordId = recordId;
 	}
 
 	public String getDtbsSourceId()
@@ -636,9 +662,22 @@ public static class AiDashboardSaveForm
 
 	private DashboardPlan plan;
 
+	/** 关联的AI生成记录ID，为空时不标记采纳 */
+	private String recordId;
+
 	public AiDashboardSaveForm()
 	{
 		super();
+	}
+
+	public String getRecordId()
+	{
+		return recordId;
+	}
+
+	public void setRecordId(String recordId)
+	{
+		this.recordId = recordId;
 	}
 
 	public String getDtbsSourceId()

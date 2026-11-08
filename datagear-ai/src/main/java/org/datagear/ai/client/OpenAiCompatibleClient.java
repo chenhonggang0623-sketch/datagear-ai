@@ -57,6 +57,9 @@ public class OpenAiCompatibleClient implements AiClient
 	/** 错误响应体保留的最大长度 */
 	public static final int ERROR_BODY_MAX_LENGTH = 500;
 
+	/** SSE流原始数据保留的最大长度，超出后丢弃，仅用于非SSE响应回退解析 */
+	public static final int SSE_RAW_MAX_LENGTH = 1024 * 1024;
+
 	/** SSE数据行前缀 */
 	protected static final String SSE_DATA_PREFIX = "data:";
 
@@ -318,7 +321,8 @@ public class OpenAiCompatibleClient implements AiClient
 
 			while ((line = reader.readLine()) != null)
 			{
-				raw.append(line).append('\n');
+				if (raw.length() < SSE_RAW_MAX_LENGTH)
+					raw.append(line).append('\n');
 
 				if (!line.startsWith(SSE_DATA_PREFIX))
 					continue;

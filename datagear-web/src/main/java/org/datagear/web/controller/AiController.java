@@ -436,6 +436,35 @@ public class AiController extends AbstractDtbsSourceConnController
 		return re;
 	}
 
+	/**
+	 * 标记关联的AI生成记录为已采纳。
+	 * <p>
+	 * 仅为本人记录且尚未采纳时生效，失败不影响主流程。
+	 * </p>
+	 *
+	 * @param user
+	 * @param recordId
+	 */
+	protected void markRecordAdopted(User user, String recordId)
+	{
+		if (StringUtil.isEmpty(recordId))
+			return;
+
+		try
+		{
+			AiGenRecordEntity record = this.aiGenRecordService.getById(recordId);
+
+			if (record == null || !user.getId().equals(record.getUserId()) || record.isAdopted())
+				return;
+
+			this.aiGenRecordService.updateAdopted(record.getId(), true);
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warn("标记生成记录采纳状态失败，recordId=" + recordId, t);
+		}
+	}
+
 	@RequestMapping(value = "/gen/record/manage")
 	public String genRecordManage()
 	{
@@ -481,6 +510,8 @@ public class AiController extends AbstractDtbsSourceConnController
 		org.datagear.management.domain.DataSetEntity dataSet = this.dashboardSaveService.createSqlDataSet(user,
 				dtbsSource, form.getSql(), name);
 
+		markRecordAdopted(user, form.getRecordId());
+
 		Map<String, Object> re = successId(dataSet.getId());
 		re.put("name", dataSet.getName());
 
@@ -499,6 +530,9 @@ public class AiController extends AbstractDtbsSourceConnController
 		AiChatReportSaveService.ReportSaveResult result = this.aiChatReportSaveService.save(user,
 				form.getDtbsSourceId(), form.getTitle(), form.getAnswer(), form.getSql(), form.getColumns(),
 				form.getRows(), form.isTruncated());
+
+		if (result.isSuccess())
+			markRecordAdopted(user, form.getRecordId());
 
 		Map<String, Object> re = new LinkedHashMap<String, Object>();
 		re.put("success", result.isSuccess());
@@ -813,6 +847,7 @@ public class AiController extends AbstractDtbsSourceConnController
 		Map<String, Object> done = new LinkedHashMap<String, Object>();
 		done.put("success", result.isSuccess());
 		done.put("messageId", assistantMessage.getId());
+		done.put("recordId", savedRecordId(result, user, session, provider, question));
 		done.put("costMs", result.getCostMs());
 		done.put("promptTokens", result.getPromptTokens());
 		done.put("completionTokens", result.getCompletionTokens());
@@ -834,6 +869,51 @@ public class AiController extends AbstractDtbsSourceConnController
 		finally
 		{
 			safeComplete(emitter);
+		}
+	}
+
+	/**
+	 * 分析成功且带SQL时落一条SQL生成记录，返回记录ID；失败或落库异常返回{@code null}。
+	 * <p>
+	 * 记录初始{@code adopted=false}，用户将结果保存为报表/数据集/看板时标记为已采纳，
+	 * 使平台指标能统计真实采纳率。
+	 * </p>
+	 *
+	 * @param result
+	 * @param user
+	 * @param session
+	 * @param provider
+	 * @param question
+	 * @return
+	 */
+	protected String savedRecordId(ChatAnalysisResult result, User user, AiChatSessionEntity session,
+			AiProviderEntity provider, String question)
+	{
+		if (!result.isSuccess() || StringUtil.isEmpty(result.getSql()))
+			return null;
+
+		try
+		{
+			AiGenRecordEntity record = new AiGenRecordEntity(IDUtil.uuid());
+			record.setType(AiGenRecordEntity.TYPE_SQL);
+			record.setProviderId(provider == null ? null : provider.getId());
+			record.setSchemaId(session.getSchemaId());
+			record.setUserId(user.getId());
+			record.setPrompt(question);
+			record.setResult(result.getSql());
+			record.setAdopted(false);
+			record.setCostMs(result.getCostMs());
+			record.setCreateTime(new Date());
+
+			this.aiGenRecordService.add(record);
+
+			return record.getId();
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warn("保存分析生成记录失败，sessionId=" + session.getId(), t);
+
+			return null;
 		}
 	}
 
@@ -1027,6 +1107,9 @@ public class AiController extends AbstractDtbsSourceConnController
 
 		AiDashboardSaveService.DashboardSaveResult result = this.dashboardSaveService.save(user,
 				form.getDtbsSourceId(), form.getSql(), form.getPlan());
+
+		if (result.isSuccess())
+			markRecordAdopted(user, form.getRecordId());
 
 		Map<String, Object> re = new LinkedHashMap<String, Object>();
 		re.put("success", result.isSuccess());

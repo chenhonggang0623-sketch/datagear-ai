@@ -26,6 +26,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>
  * 同一用户同时只允许配置数量的分析任务执行，用于控制配额竞争与单用户资源占用。
  * </p>
+ * <p>
+ * 注意：计数为进程内实现。多实例部署时每个节点独立计数，实际并发上限为
+ * {@code maxPerUser * 实例数}；如需全局上限，需前置网关限流或改为分布式实现。
+ * </p>
  *
  * @author datagear@163.com
  *

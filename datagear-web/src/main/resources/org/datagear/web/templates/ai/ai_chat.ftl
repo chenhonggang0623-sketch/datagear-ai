@@ -422,7 +422,7 @@
 			pm.asking = true;
 			pm.messages.push({ role: "USER", content: question });
 
-			var current = { role: "ASSISTANT", content: "", sql: "", result: null, chart: null, error: "" };
+			var current = { role: "ASSISTANT", content: "", sql: "", result: null, chart: null, error: "", recordId: null };
 			pm.messages.push(current);
 			po.scrollToBottom();
 
@@ -474,7 +474,8 @@
 					sql: message.sql,
 					columns: (result ? result.columns : []),
 					rows: (result ? result.rows : []),
-					truncated: (result ? result.truncated : false)
+					truncated: (result ? result.truncated : false),
+					recordId: message.recordId || null
 				},
 				success: function(data)
 				{
@@ -529,7 +530,8 @@
 				{
 					dtbsSourceId: pm.selectedSession.schemaId,
 					sql: form.message.sql,
-					name: form.name
+					name: form.name,
+					recordId: form.message.recordId || null
 				},
 				success: function()
 				{
@@ -585,7 +587,8 @@
 				{
 					dtbsSourceId: pm.selectedSession.schemaId,
 					sql: message.sql,
-					plan: plan
+					plan: plan,
+					recordId: message.recordId || null
 				},
 				success: function(data)
 				{
@@ -764,6 +767,7 @@
 				else if(eventName == "done")
 				{
 					current.chart = data.chart;
+					current.recordId = data.recordId;
 				}
 				else if(eventName == "error")
 				{

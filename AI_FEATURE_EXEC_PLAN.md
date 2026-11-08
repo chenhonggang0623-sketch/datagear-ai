@@ -1036,7 +1036,7 @@ mvn -DskipTests install
 ### 未完成
 
 - `Ai*EntityMapper.xml` 骨架仍逐表维护：列与条件差异导致无法共享 `<sql>` 片段，未强行抽象。
-- 用户级并发限制仍是进程内实现，多实例下需配合前置网关或改为分布式限流。
+- 用户级并发限制仍是进程内实现，多实例下每个节点独立计数，实际并发上限为 `maxPerUser * 实例数`；如需全局上限，需配合前置网关限流或改为分布式实现（见 `AiUserConcurrencyLimiter` 类注释）。
 - 系统库仍仅 Derby（MySQL/PostgreSQL 仅作数据源）。
 
 ## P20 分析师闭环验证（2026-11-02）
@@ -1107,3 +1107,13 @@ eval/run-eval.sh eval/generated/retail-postgresql-cases.yml
 - 报告：`eval/report/eval-20261102-202647.md`。
 
 
+
+### 稳定性与采纳率补强（2026-11-08）
+
+- SSE 原始缓冲：`OpenAiCompatibleClient.SSE_RAW_MAX_LENGTH`（1 MiB）限制 `readStream` 的非 SSE 回退缓冲，避免长会话下内存随消息数线性增长；超出后丢弃，仅影响非 SSE 响应回退解析。
+- 采纳率闭环：分析成功且带 SQL 的轮次在 `AiController.savedRecordId` 落一条 `AiGenRecordEntity`（`TYPE_SQL`、`adopted=false`），`done` 事件回传 `recordId`；用户把结果保存为报表、数据集或看板时，`AiController.markRecordAdopted` 校验归属后标记 `adopted=true`，`AiUsageCalculator` 的采纳率与失败率由此获得真实数据。
+  - 已知限制：`recordId` 不落库到 `AiChatMessageEntity`，刷新页面后历史轮次再保存不带 `recordId`，不标记采纳。
+  - 附带收益：`DATAGEAR_AI_GEN_RECORD` 中现在包含 chat 路径记录，使 P14「采纳记录反向抽取用例」具备数据来源。
+- 多实例限流：`AiUserConcurrencyLimiter` 类注释与本文「未完成」条目明确进程内计数语义（实际上限为 `maxPerUser * 实例数`），不再重复实现分布式限流。
+- SQL 执行超时：复核确认 `DtbsSourceAiSqlExecutor` 已设 `Statement.setQueryTimeout` 并在 `finally` 关闭语句，慢查询由数据库驱动侧中断，本轮未改动代码。
+- 测试：新增 `AiControllerAdoptionTest` 5 项（记录落库字段、失败与无 SQL 不落库、本人/他人/已采纳/空 ID 的采纳标记），`datagear-web` 该测试与 `AiUserConcurrencyLimiterTest`、`AiUsageCalculatorTest`、`AiEvalRunnerTest` 共 12 项通过；`datagear-ai` 的 `OpenAiCompatibleClientTest`、`ChatAnalysisServiceTest` 共 15 项通过。
