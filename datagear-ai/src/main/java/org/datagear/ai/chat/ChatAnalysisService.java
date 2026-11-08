@@ -46,6 +46,7 @@ import org.datagear.ai.schema.TextKeywords;
 import org.datagear.ai.sql.AiSqlExecutor;
 import org.datagear.ai.sql.ReadOnlySelectSqlValidator;
 import org.datagear.ai.sql.SqlExecutionResult;
+import org.datagear.ai.sql.RequirementShapeChecker;
 import org.datagear.ai.sql.SqlPrecompileChecker;
 import org.datagear.analysis.support.JsonSupport;
 import org.datagear.management.domain.AiChatMessageEntity;
@@ -112,6 +113,8 @@ public class ChatAnalysisService
 	private AiSqlExecutor sqlExecutor;
 
 	private SqlPrecompileChecker sqlPrecompileChecker;
+
+	private RequirementShapeChecker shapeChecker = new RequirementShapeChecker();
 
 	private ReadOnlySelectSqlValidator readOnlySqlValidator = new ReadOnlySelectSqlValidator();
 
@@ -231,6 +234,16 @@ public class ChatAnalysisService
 		this.sqlPrecompileChecker = sqlPrecompileChecker;
 	}
 
+	public RequirementShapeChecker getShapeChecker()
+	{
+		return shapeChecker;
+	}
+
+	public void setShapeChecker(RequirementShapeChecker shapeChecker)
+	{
+		this.shapeChecker = shapeChecker;
+	}
+
 	public ReadOnlySelectSqlValidator getReadOnlySqlValidator()
 	{
 		return readOnlySqlValidator;
@@ -316,15 +329,16 @@ public class ChatAnalysisService
 
 		String sql = plan.getSql().trim();
 
-		String sqlError = checkGeneratedSql(request.getSchemaId(), sql);
+		String sqlError = checkGeneratedSql(request, sql);
+		String retryHint = (sqlError != null ? sqlError : this.shapeChecker.check(request.getQuestion(), sql));
 
-		for (int retry = 0; retry < SQL_RETRY_TIMES && sqlError != null; retry++)
+		for (int retry = 0; retry < SQL_RETRY_TIMES && retryHint != null; retry++)
 		{
 			AiResponse retryResponse;
 
 			try
 			{
-				retryResponse = requestPlan(request, dialectName, schemaContext, historyBlock, semantics, sqlError);
+				retryResponse = requestPlan(request, dialectName, schemaContext, historyBlock, semantics, retryHint);
 			}
 			catch (AiRequestException e)
 			{
@@ -340,7 +354,8 @@ public class ChatAnalysisService
 
 			plan = retryPlan;
 			sql = plan.getSql().trim();
-			sqlError = checkGeneratedSql(request.getSchemaId(), sql);
+			sqlError = checkGeneratedSql(request, sql);
+			retryHint = sqlError;
 		}
 
 		if (sqlError != null)
@@ -552,7 +567,7 @@ public class ChatAnalysisService
 	 * @param sql
 	 * @return 通过返回{@code null}，否则返回错误信息
 	 */
-	protected String checkGeneratedSql(String schemaId, String sql)
+	protected String checkGeneratedSql(ChatAnalysisRequest request, String sql)
 	{
 		SqlValidation validation = this.readOnlySqlValidator.validate(sql, null);
 
@@ -562,7 +577,7 @@ public class ChatAnalysisService
 		if (this.sqlPrecompileChecker == null)
 			return null;
 
-		return this.sqlPrecompileChecker.check(schemaId, sql);
+		return this.sqlPrecompileChecker.check(request.getSchemaId(), sql);
 	}
 
 	protected AiRequest buildPlanRequest(ChatAnalysisRequest request, String dialectName, String schemaContext,

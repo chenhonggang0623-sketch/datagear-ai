@@ -277,7 +277,68 @@ public class SqlGenerationServiceTest
 			{
 				return true;
 			}
+
+			@Override
+			public void add(org.datagear.management.domain.AiResultEgressEntity entity)
+			{
+			}
+
+			@Override
+			public boolean update(org.datagear.management.domain.AiResultEgressEntity entity)
+			{
+				return true;
+			}
+
+			@Override
+			public boolean deleteById(String id)
+			{
+				return true;
+			}
+
+			@Override
+			public boolean[] deleteByIds(String[] ids)
+			{
+				return new boolean[ids.length];
+			}
+
+			@Override
+			public org.datagear.management.domain.AiResultEgressEntity getById(String id)
+			{
+				return null;
+			}
+
+			@Override
+			public java.util.List<org.datagear.management.domain.AiResultEgressEntity> query(
+					org.datagear.management.util.Query query)
+			{
+				return new java.util.ArrayList<org.datagear.management.domain.AiResultEgressEntity>();
+			}
+
+			@Override
+			public org.datagear.util.query.PagingData<org.datagear.management.domain.AiResultEgressEntity> pagingQuery(
+					org.datagear.management.util.PagingQuery pagingQuery)
+			{
+				return new org.datagear.util.query.PagingData<org.datagear.management.domain.AiResultEgressEntity>();
+			}
 		};
+	}
+
+	@Test
+	public void testRetryWhenGroupingMissing()
+	{
+		StubAiClient client = new StubAiClient("SELECT SUM(ORD_AMT) FROM t_order",
+				"SELECT STORE_ID, SUM(ORD_AMT) FROM t_order GROUP BY STORE_ID");
+		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
+
+		SqlGenerationService service = newService(client, records);
+
+		SqlGenerationResult result = service.generate(provider(), "u1", "s1", Arrays.asList("t_order"),
+				"各门店的订单金额");
+
+		assertTrue(result.isSuccess());
+		assertEquals(2, client.getCallCount());
+		assertTrue(result.getSql().contains("GROUP BY"));
+		assertTrue(client.getLastRequest().getUserPrompt().contains("没有分组"));
 	}
 
 	@Test
