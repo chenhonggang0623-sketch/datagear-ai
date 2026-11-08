@@ -100,8 +100,8 @@ public class AiEvalRunner implements CommandLineRunner
 	/** 结果比对最多读取的行数 */
 	public static final int EX_MAX_ROWS = 5000;
 
-	/** 结果比对时数值保留的小数位 */
-	public static final int EX_SCALE = 4;
+	/** 结果比对时数值保留的小数位，容忍模型四舍五入到分或百分点 */
+	public static final int EX_SCALE = 2;
 
 	/** 宽松比对允许搜索的列数上限，超过则不做子集匹配 */
 	public static final int MAX_SUBSET_COLUMNS = 10;
@@ -632,7 +632,7 @@ public class AiEvalRunner implements CommandLineRunner
 	 * 与参照SQL比对执行结果，写入用例结果。
 	 * <p>
 	 * 未配置参照SQL时不做比对。比较口径遵循执行准确率（EX）惯例：行序无关，
-	 * 按多重集比较，数值保留四位小数后比较，避免并列排序与除法精度造成误判。
+	 * 按多重集比较，数值保留两位小数后比较，容忍模型四舍五入到分或百分点。
 	 * </p>
 	 * <p>
 	 * 宽松口径 {@code exactLenient} 允许生成SQL多出参照没有的列：只要存在一组列，

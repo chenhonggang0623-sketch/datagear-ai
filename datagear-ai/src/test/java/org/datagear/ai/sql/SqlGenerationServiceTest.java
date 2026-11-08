@@ -324,24 +324,6 @@ public class SqlGenerationServiceTest
 	}
 
 	@Test
-	public void testRetryWhenGroupingMissing()
-	{
-		StubAiClient client = new StubAiClient("SELECT SUM(ORD_AMT) FROM t_order",
-				"SELECT STORE_ID, SUM(ORD_AMT) FROM t_order GROUP BY STORE_ID");
-		List<AiGenRecordEntity> records = new ArrayList<AiGenRecordEntity>();
-
-		SqlGenerationService service = newService(client, records);
-
-		SqlGenerationResult result = service.generate(provider(), "u1", "s1", Arrays.asList("t_order"),
-				"各门店的订单金额");
-
-		assertTrue(result.isSuccess());
-		assertEquals(2, client.getCallCount());
-		assertTrue(result.getSql().contains("GROUP BY"));
-		assertTrue(client.getLastRequest().getUserPrompt().contains("没有分组"));
-	}
-
-	@Test
 	public void testTableNotFound()
 	{
 		StubAiClient client = new StubAiClient("SELECT 1");

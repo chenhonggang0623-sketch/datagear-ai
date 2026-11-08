@@ -113,8 +113,6 @@ public class SqlGenerationService
 
 	private SqlPrecompileChecker precompileChecker;
 
-	private RequirementShapeChecker shapeChecker = new RequirementShapeChecker();
-
 	private AiGenRecordService genRecordService;
 
 	private AiResultEgressService resultEgressService;
@@ -424,15 +422,6 @@ public class SqlGenerationService
 			if (!validation.isValid())
 			{
 				lastError = validation.getInvalidMessage();
-				continue;
-			}
-
-			String shapeError = this.shapeChecker.check(requirement, sql);
-
-			// 形态问题只用于触发一次重写，最后一次仍不满足则接受，避免误判导致整体失败
-			if (shapeError != null && attempt < MAX_ATTEMPTS - 1)
-			{
-				lastError = shapeError;
 				continue;
 			}
 

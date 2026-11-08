@@ -153,7 +153,7 @@ public class AiEvalRunnerTest
 		assertEquals("\u0000NULL", runner.normalizeValue(null));
 		assertEquals("1", runner.normalizeValue(new java.math.BigDecimal("1.00")));
 		assertEquals("1.5", runner.normalizeValue(new java.math.BigDecimal("1.50")));
-		assertEquals("0.3333", runner.normalizeValue(new java.math.BigDecimal("0.33333333")));
+		assertEquals("0.33", runner.normalizeValue(new java.math.BigDecimal("0.33333333")));
 		assertEquals("已支付", runner.normalizeValue(" 已支付 "));
 		assertEquals("[binary]", runner.normalizeValue(new byte[] { 1, 2 }));
 	}

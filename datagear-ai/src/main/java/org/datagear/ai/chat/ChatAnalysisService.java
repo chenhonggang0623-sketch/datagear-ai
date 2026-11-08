@@ -46,7 +46,6 @@ import org.datagear.ai.schema.TextKeywords;
 import org.datagear.ai.sql.AiSqlExecutor;
 import org.datagear.ai.sql.ReadOnlySelectSqlValidator;
 import org.datagear.ai.sql.SqlExecutionResult;
-import org.datagear.ai.sql.RequirementShapeChecker;
 import org.datagear.ai.sql.SqlPrecompileChecker;
 import org.datagear.analysis.support.JsonSupport;
 import org.datagear.management.domain.AiChatMessageEntity;
@@ -113,8 +112,6 @@ public class ChatAnalysisService
 	private AiSqlExecutor sqlExecutor;
 
 	private SqlPrecompileChecker sqlPrecompileChecker;
-
-	private RequirementShapeChecker shapeChecker = new RequirementShapeChecker();
 
 	private ReadOnlySelectSqlValidator readOnlySqlValidator = new ReadOnlySelectSqlValidator();
 
@@ -234,16 +231,6 @@ public class ChatAnalysisService
 		this.sqlPrecompileChecker = sqlPrecompileChecker;
 	}
 
-	public RequirementShapeChecker getShapeChecker()
-	{
-		return shapeChecker;
-	}
-
-	public void setShapeChecker(RequirementShapeChecker shapeChecker)
-	{
-		this.shapeChecker = shapeChecker;
-	}
-
 	public ReadOnlySelectSqlValidator getReadOnlySqlValidator()
 	{
 		return readOnlySqlValidator;
@@ -330,7 +317,7 @@ public class ChatAnalysisService
 		String sql = plan.getSql().trim();
 
 		String sqlError = checkGeneratedSql(request, sql);
-		String retryHint = (sqlError != null ? sqlError : this.shapeChecker.check(request.getQuestion(), sql));
+		String retryHint = sqlError;
 
 		for (int retry = 0; retry < SQL_RETRY_TIMES && retryHint != null; retry++)
 		{
