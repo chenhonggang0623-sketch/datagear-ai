@@ -10,6 +10,7 @@
 			A.AIGR_PROVIDER_ID AS ${_iq_}providerId${_iq_},
 			A.AIGR_SCHEMA_ID AS ${_iq_}schemaId${_iq_},
 			A.AIGR_ADOPTED AS ${_iq_}adopted${_iq_},
+			A.AIGR_CORRECTED AS ${_iq_}corrected${_iq_},
 			A.AIGR_ERROR AS ${_iq_}error${_iq_},
 			A.AIGR_COST_MS AS ${_iq_}costMs${_iq_},
 			A.AIGR_TABLE_CONTEXT AS ${_iq_}tableContext${_iq_},

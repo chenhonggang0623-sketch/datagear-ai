@@ -42,6 +42,12 @@ public class AiUsageReport implements Serializable
 	/** 采纳次数 */
 	private int adopted = 0;
 
+	/** 采纳时被用户修正过SQL的数量 */
+	private int corrected = 0;
+
+	/** 修正率，占采纳数的百分比 */
+	private int correctionRate = 0;
+
 	/** 失败次数 */
 	private int failed = 0;
 
@@ -101,6 +107,26 @@ public class AiUsageReport implements Serializable
 	public void setGenTotal(int genTotal)
 	{
 		this.genTotal = genTotal;
+	}
+
+	public int getCorrected()
+	{
+		return corrected;
+	}
+
+	public void setCorrected(int corrected)
+	{
+		this.corrected = corrected;
+	}
+
+	public int getCorrectionRate()
+	{
+		return correctionRate;
+	}
+
+	public void setCorrectionRate(int correctionRate)
+	{
+		this.correctionRate = correctionRate;
 	}
 
 	public int getAdopted()

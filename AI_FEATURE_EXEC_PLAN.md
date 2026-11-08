@@ -1245,3 +1245,23 @@ eval/run-eval.sh eval/generated/retail-postgresql-cases.yml
 - 用例集由 51 条扩至 104 条：难度上升，会拉低数字，因此新基线与旧数字不可直接比较。
 
 剩余失败集中在两类，都不是提示词能解决的：错误外键关联（如把支付单号当门店ID、明细商品ID当客户ID），以及多跳关联下的等级/分类归属。要再提升，需要在 schema 上下文中提供表间关联关系，或在生成后增加一次结果合理性自检。
+
+### 修正率度量（2026-11-08）
+
+回答是否正确，用户比离线评测更有发言权。为此记录「用户在保存结果时是否改过 SQL」：保存数据集、报表、看板时对比提交的 SQL 与生成记录中的原始 SQL，不一致即记为修正。指标页新增修正率（修正数 / 采纳数），用于衡量真实使用中的可用比例。
+
+数据结构变更：
+
+- `DATAGEAR_AI_GEN_RECORD` 新增 `AIGR_CORRECTED VARCHAR(20)`。
+- 新安装由 `datagear.sql` 直接建列，无需额外操作。
+- **已有数据库需要执行一次迁移**（本仓库没有启动时自动迁移）：
+
+  ```bash
+  # 应用停止后，用内置 Derby 客户端执行
+  java -cp <derby.jar> org.datagear.web.util.DerbySqlClient
+  # 进入交互后输入：@datagear-management/src/main/resources/org/datagear/management/ddl/upgrade-ai-gen-record-corrected.sql
+  ```
+
+  本机 `~/.datagear-ai/derby` 已完成迁移。
+
+验证：保存时提交与原始不同的 SQL，接口返回 `corrected=true`，`/ai/usage/report` 中 `corrected` 增加且 `correctionRate` 更新（实测 1/4 = 25%）。

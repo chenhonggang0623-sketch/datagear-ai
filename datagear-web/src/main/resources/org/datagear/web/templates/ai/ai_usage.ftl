@@ -52,6 +52,11 @@
 				<div class="metric-value">{{pm.report.adoptionRate}}%</div>
 			</div>
 			<div class="metric-card p-2 border-round surface-card border-1 surface-border">
+				<div class="metric-title"><@spring.message code='ai.usage.correctionRate' /></div>
+				<div class="metric-value">{{pm.report.correctionRate}}%</div>
+				<div class="text-sm text-color-secondary">{{pm.report.corrected}} / {{pm.report.adopted}}</div>
+			</div>
+			<div class="metric-card p-2 border-round surface-card border-1 surface-border">
 				<div class="metric-title"><@spring.message code='ai.usage.failureRate' /></div>
 				<div class="metric-value">{{pm.report.failureRate}}%</div>
 			</div>

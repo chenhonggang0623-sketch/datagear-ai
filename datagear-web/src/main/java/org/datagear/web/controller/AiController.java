@@ -464,7 +464,13 @@ public class AiController extends AbstractDtbsSourceConnController
 					&& !submittedSql.trim().equals(record.getResult().trim()));
 
 			if (corrected)
+			{
 				LOGGER.info("[ai-corrected] recordId=" + record.getId() + ", prompt=" + record.getPrompt());
+
+				this.aiGenRecordService.updateCorrected(record.getId(), true);
+
+				record.setCorrected(true);
+			}
 
 			if (!record.isAdopted())
 				this.aiGenRecordService.updateAdopted(record.getId(), true);

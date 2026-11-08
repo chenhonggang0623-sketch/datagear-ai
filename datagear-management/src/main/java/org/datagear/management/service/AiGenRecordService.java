@@ -49,4 +49,13 @@ public interface AiGenRecordService extends EntityService<String, AiGenRecordEnt
 	 * @return
 	 */
 	boolean updateAdopted(String id, boolean adopted);
+
+	/**
+	 * 标记记录在保存时是否被用户修正过。
+	 *
+	 * @param id
+	 * @param corrected
+	 * @return
+	 */
+	boolean updateCorrected(String id, boolean corrected);
 }

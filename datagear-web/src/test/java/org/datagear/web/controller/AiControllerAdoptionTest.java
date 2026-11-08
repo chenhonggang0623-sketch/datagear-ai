@@ -201,6 +201,8 @@ public class AiControllerAdoptionTest
 
 		protected final Map<String, Boolean> updated = new LinkedHashMap<String, Boolean>();
 
+		protected final Map<String, Boolean> corrected = new LinkedHashMap<String, Boolean>();
+
 		@Override
 		public void add(AiGenRecordEntity entity)
 		{
@@ -258,6 +260,20 @@ public class AiControllerAdoptionTest
 		public PagingData<AiGenRecordEntity> pagingQueryByUser(String userId, String type, PagingQuery pagingQuery)
 		{
 			return pagingQuery(pagingQuery);
+		}
+
+		@Override
+		public boolean updateCorrected(String id, boolean corrected)
+		{
+			AiGenRecordEntity entity = this.records.get(id);
+
+			if (entity == null)
+				return false;
+
+			entity.setCorrected(corrected);
+			this.corrected.put(id, corrected);
+
+			return true;
 		}
 
 		@Override

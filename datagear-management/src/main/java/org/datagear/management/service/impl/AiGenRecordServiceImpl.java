@@ -81,6 +81,19 @@ public class AiGenRecordServiceImpl extends AbstractAiEntityService<AiGenRecordE
 	}
 
 	@Override
+	public boolean updateCorrected(String id, boolean corrected)
+	{
+		AiGenRecordEntity entity = getById(id);
+
+		if (entity == null)
+			return false;
+
+		entity.setCorrected(corrected);
+
+		return update(entity);
+	}
+
+	@Override
 	protected String getSqlNamespace()
 	{
 		return SQL_NAMESPACE;

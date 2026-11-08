@@ -62,6 +62,9 @@ public class AiGenRecordEntity extends AbstractStringIdEntity implements CreateT
 	/** 是否被采纳 */
 	private boolean adopted = false;
 
+	/** 保存时是否由用户修正过SQL */
+	private boolean corrected = false;
+
 	/** 失败原因 */
 	private String error;
 
@@ -159,6 +162,16 @@ public class AiGenRecordEntity extends AbstractStringIdEntity implements CreateT
 	public void setResult(String result)
 	{
 		this.result = result;
+	}
+
+	public boolean isCorrected()
+	{
+		return corrected;
+	}
+
+	public void setCorrected(boolean corrected)
+	{
+		this.corrected = corrected;
 	}
 
 	public boolean isAdopted()

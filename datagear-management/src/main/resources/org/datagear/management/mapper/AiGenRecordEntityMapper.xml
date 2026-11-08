@@ -9,7 +9,7 @@
 			AIGR_ID, AIGR_TYPE, AIGR_PROVIDER_ID,
 			AIGR_SCHEMA_ID, AIGR_USER_ID, AIGR_PROMPT,
 			AIGR_TABLE_CONTEXT, AIGR_DIALECT, AIGR_RESULT,
-			AIGR_ADOPTED, AIGR_ERROR, AIGR_COST_MS,
+			AIGR_ADOPTED, AIGR_CORRECTED, AIGR_ERROR, AIGR_COST_MS,
 			AIGR_CREATE_TIME
 			)
 		VALUES
@@ -17,7 +17,7 @@
 			#{entity.id}, #{entity.type}, #{entity.providerId, jdbcType=VARCHAR},
 			#{entity.schemaId, jdbcType=VARCHAR}, #{entity.userId, jdbcType=VARCHAR}, #{entity.prompt, jdbcType=VARCHAR},
 			#{entity.tableContext, jdbcType=VARCHAR}, #{entity.dialect, jdbcType=VARCHAR}, #{entity.result, jdbcType=VARCHAR},
-			#{entity.adopted, jdbcType=VARCHAR}, #{entity.error, jdbcType=VARCHAR}, #{entity.costMs},
+			#{entity.adopted, jdbcType=VARCHAR}, #{entity.corrected, jdbcType=VARCHAR}, #{entity.error, jdbcType=VARCHAR}, #{entity.costMs},
 			#{entity.createTime}
 			)
 	</insert>
@@ -33,6 +33,7 @@
 			AIGR_DIALECT = #{entity.dialect, jdbcType=VARCHAR},
 			AIGR_RESULT = #{entity.result, jdbcType=VARCHAR},
 			AIGR_ADOPTED = #{entity.adopted, jdbcType=VARCHAR},
+			AIGR_CORRECTED = #{entity.corrected, jdbcType=VARCHAR},
 			AIGR_ERROR = #{entity.error, jdbcType=VARCHAR},
 			AIGR_COST_MS = #{entity.costMs}
 		WHERE
@@ -42,6 +43,13 @@
 	<update id="updateAdopted">
 		UPDATE DATAGEAR_AI_GEN_RECORD SET
 			AIGR_ADOPTED = #{adopted, jdbcType=VARCHAR}
+		WHERE
+			AIGR_ID = #{id}
+	</update>
+
+	<update id="updateCorrected">
+		UPDATE DATAGEAR_AI_GEN_RECORD SET
+			AIGR_CORRECTED = #{corrected, jdbcType=VARCHAR}
 		WHERE
 			AIGR_ID = #{id}
 	</update>
@@ -126,6 +134,7 @@
 			A.AIGR_DIALECT AS ${_iq_}dialect${_iq_},
 			A.AIGR_RESULT AS ${_iq_}result${_iq_},
 			A.AIGR_ADOPTED AS ${_iq_}adopted${_iq_},
+			A.AIGR_CORRECTED AS ${_iq_}corrected${_iq_},
 			A.AIGR_ERROR AS ${_iq_}error${_iq_},
 			A.AIGR_COST_MS AS ${_iq_}costMs${_iq_},
 			A.AIGR_CREATE_TIME AS ${_iq_}createTime${_iq_}

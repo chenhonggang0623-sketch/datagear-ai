@@ -96,6 +96,9 @@ public class AiUsageCalculator
 				if (isTruthy(row.get("adopted")))
 					report.setAdopted(report.getAdopted() + 1);
 
+				if (isTruthy(row.get("corrected")))
+					report.setCorrected(report.getCorrected() + 1);
+
 				String error = asString(row.get("error"));
 
 				if (!StringUtil.isEmpty(error))
@@ -183,6 +186,7 @@ public class AiUsageCalculator
 		}
 
 		report.setAdoptionRate(percent(report.getAdopted(), report.getGenTotal()));
+		report.setCorrectionRate(percent(report.getCorrected(), report.getAdopted()));
 		report.setFailureRate(percent(report.getFailed(), report.getGenTotal()));
 
 		List<Map<String, Object>> trend = new ArrayList<Map<String, Object>>();
