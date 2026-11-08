@@ -448,23 +448,34 @@ public class AiController extends AbstractDtbsSourceConnController
 	 * @param user
 	 * @param recordId
 	 */
-	protected void markRecordAdopted(User user, String recordId)
+	protected boolean markRecordAdopted(User user, String recordId, String submittedSql)
 	{
 		if (StringUtil.isEmpty(recordId))
-			return;
+			return false;
 
 		try
 		{
 			AiGenRecordEntity record = this.aiGenRecordService.getById(recordId);
 
-			if (record == null || !user.getId().equals(record.getUserId()) || record.isAdopted())
-				return;
+			if (record == null || !user.getId().equals(record.getUserId()))
+				return false;
 
-			this.aiGenRecordService.updateAdopted(record.getId(), true);
+			boolean corrected = (!StringUtil.isEmpty(submittedSql) && !StringUtil.isEmpty(record.getResult())
+					&& !submittedSql.trim().equals(record.getResult().trim()));
+
+			if (corrected)
+				LOGGER.info("[ai-corrected] recordId=" + record.getId() + ", prompt=" + record.getPrompt());
+
+			if (!record.isAdopted())
+				this.aiGenRecordService.updateAdopted(record.getId(), true);
+
+			return corrected;
 		}
 		catch (Throwable t)
 		{
 			LOGGER.warn("标记生成记录采纳状态失败，recordId=" + recordId, t);
+
+			return false;
 		}
 	}
 
@@ -513,10 +524,11 @@ public class AiController extends AbstractDtbsSourceConnController
 		org.datagear.management.domain.DataSetEntity dataSet = this.dashboardSaveService.createSqlDataSet(user,
 				dtbsSource, form.getSql(), name);
 
-		markRecordAdopted(user, form.getRecordId());
+		boolean corrected = markRecordAdopted(user, form.getRecordId(), form.getSql());
 
 		Map<String, Object> re = successId(dataSet.getId());
 		re.put("name", dataSet.getName());
+		re.put("corrected", corrected);
 
 		return re;
 	}
@@ -534,13 +546,15 @@ public class AiController extends AbstractDtbsSourceConnController
 				form.getDtbsSourceId(), form.getTitle(), form.getAnswer(), form.getSql(), form.getColumns(),
 				form.getRows(), form.isTruncated());
 
-		if (result.isSuccess())
-			markRecordAdopted(user, form.getRecordId());
+		boolean corrected = (result.isSuccess()
+				? markRecordAdopted(user, form.getRecordId(), form.getSql())
+				: false);
 
 		Map<String, Object> re = new LinkedHashMap<String, Object>();
 		re.put("success", result.isSuccess());
 		re.put("dashboardId", result.getDashboardId());
 		re.put("error", result.getError());
+		re.put("corrected", corrected);
 
 		return re;
 	}
@@ -1151,13 +1165,15 @@ public class AiController extends AbstractDtbsSourceConnController
 		AiDashboardSaveService.DashboardSaveResult result = this.dashboardSaveService.save(user,
 				form.getDtbsSourceId(), form.getSql(), form.getPlan());
 
-		if (result.isSuccess())
-			markRecordAdopted(user, form.getRecordId());
+		boolean corrected = (result.isSuccess()
+				? markRecordAdopted(user, form.getRecordId(), form.getSql())
+				: false);
 
 		Map<String, Object> re = new LinkedHashMap<String, Object>();
 		re.put("success", result.isSuccess());
 		re.put("dashboardId", result.getDashboardId());
 		re.put("dataSetId", result.getDataSetId());
+		re.put("corrected", corrected);
 		re.put("error", result.getError());
 
 		return re;

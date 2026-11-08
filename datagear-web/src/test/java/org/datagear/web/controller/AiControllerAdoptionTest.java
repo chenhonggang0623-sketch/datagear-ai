@@ -102,10 +102,30 @@ public class AiControllerAdoptionTest
 		AiGenRecordEntity record = record("r1", "u1", false);
 		service.records.put(record.getId(), record);
 
-		controller.markRecordAdopted(new User("u1"), "r1");
+		controller.markRecordAdopted(new User("u1"), "r1", null);
 
 		assertTrue(service.updated.get("r1"));
 		assertEquals(Boolean.TRUE, service.updated.get("r1"));
+	}
+
+	@Test
+	public void markRecordAdopted_reportsCorrection()
+	{
+		StubGenRecordService service = new StubGenRecordService();
+		AiController controller = buildController(service);
+
+		AiGenRecordEntity record = record("r1", "u1", false);
+		record.setResult("SELECT 1");
+		service.records.put(record.getId(), record);
+
+		assertTrue(controller.markRecordAdopted(new User("u1"), "r1", "SELECT 2"));
+		assertTrue(record.isAdopted());
+
+		AiGenRecordEntity same = record("r2", "u1", false);
+		same.setResult("SELECT 1");
+		service.records.put(same.getId(), same);
+
+		assertFalse(controller.markRecordAdopted(new User("u1"), "r2", " SELECT 1 "));
 	}
 
 	@Test
@@ -117,7 +137,7 @@ public class AiControllerAdoptionTest
 		AiGenRecordEntity record = record("r1", "u2", false);
 		service.records.put(record.getId(), record);
 
-		controller.markRecordAdopted(new User("u1"), "r1");
+		controller.markRecordAdopted(new User("u1"), "r1", null);
 
 		assertFalse(service.updated.containsKey("r1"));
 		assertFalse(record.isAdopted());
@@ -132,9 +152,9 @@ public class AiControllerAdoptionTest
 		AiGenRecordEntity record = record("r1", "u1", true);
 		service.records.put(record.getId(), record);
 
-		controller.markRecordAdopted(new User("u1"), "r1");
-		controller.markRecordAdopted(new User("u1"), "");
-		controller.markRecordAdopted(new User("u1"), null);
+		controller.markRecordAdopted(new User("u1"), "r1", null);
+		controller.markRecordAdopted(new User("u1"), "", null);
+		controller.markRecordAdopted(new User("u1"), null, null);
 
 		assertTrue(service.updated.isEmpty());
 	}
