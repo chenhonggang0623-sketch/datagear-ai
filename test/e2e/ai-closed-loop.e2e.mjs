@@ -211,7 +211,8 @@ async function main()
 		sessionId: null,
 		dataSetId: null,
 		dashboardId: null,
-		taskId: null
+		taskId: null,
+		semanticId: null
 	};
 
 	try
@@ -304,6 +305,18 @@ async function main()
 		log('保存后标记采纳', !!adoptedRecord && adoptedRecord.adopted === true,
 			adoptedRecord ? String(adoptedRecord.adopted) : '记录未找到');
 
+		const examplesBefore = (await requestJson(`/ai/semantic/query?dtbsSourceId=${dtbsSourceId}`, undefined, 'GET'))
+			.filter(e => e.type === 'EXAMPLE').length;
+		const asExample = await requestJson('/ai/gen/record/adoptAsExample', { recordId });
+
+		if (!asExample.existed)
+			cleanup.semanticId = asExample.id;
+
+		const examplesAfter = (await requestJson(`/ai/semantic/query?dtbsSourceId=${dtbsSourceId}`, undefined, 'GET'))
+			.filter(e => e.type === 'EXAMPLE').length;
+		log('批准为示例', !!asExample.id && (asExample.existed || examplesAfter === examplesBefore + 1),
+			`${examplesBefore} -> ${examplesAfter}`);
+
 		if (report.dashboardId)
 		{
 			const dvRes = await rawRequest(`/dv/${report.dashboardId}/`, { method: 'GET' });
@@ -344,6 +357,9 @@ async function main()
 
 		if (cleanup.sessionId)
 			await requestJson('/ai/chat/session/delete', { ids: [cleanup.sessionId] }).catch(() => {});
+
+		if (cleanup.semanticId)
+			await requestJson('/ai/semantic/delete', [cleanup.semanticId]).catch(() => {});
 
 		if (cleanup.providerId)
 			await requestJson('/ai/provider/delete', [cleanup.providerId]).catch(() => {});

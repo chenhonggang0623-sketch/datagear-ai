@@ -1270,6 +1270,68 @@ public class AiController extends AbstractDtbsSourceConnController
 		return "/ai/ai_semantic_table";
 	}
 
+	/**
+	 * 把已采纳的生成记录批准为提示词示例。
+	 * <p>
+	 * 只有采纳状态且属于当前用户的记录可以转成示例，避免未经确认的SQL污染后续提示词。
+	 * </p>
+	 *
+	 * @param form
+	 * @return
+	 * @throws Throwable
+	 */
+	@RequestMapping(value = "/gen/record/adoptAsExample", method = RequestMethod.POST, produces = CONTENT_TYPE_JSON)
+	@ResponseBody
+	public Map<String, Object> genRecordAdoptAsExample(@RequestBody AiSqlAdoptForm form) throws Throwable
+	{
+		User user = getCurrentUserNotAnonymous();
+
+		AiGenRecordEntity record = this.aiGenRecordService.getById(form.getRecordId());
+
+		if (record == null || !user.getId().equals(record.getUserId()))
+			throw new AiException("生成记录不存在");
+
+		if (!record.isAdopted())
+			throw new AiException("仅已采纳的记录可以转为示例");
+
+		if (StringUtil.isEmpty(record.getPrompt()) || StringUtil.isEmpty(record.getResult()))
+			throw new AiException("记录缺少问题或SQL，不能转为示例");
+
+		String schemaId = record.getSchemaId();
+
+		checkReadPermission(schemaId);
+
+		for (AiSemanticEntity existing : this.aiSemanticService.getBySchemaId(schemaId))
+		{
+			if (!AiSemanticEntity.TYPE_EXAMPLE.equals(existing.getType()))
+				continue;
+
+			if (record.getPrompt().equals(existing.getExampleQuestion())
+					&& record.getResult().equals(existing.getExampleSql()))
+			{
+				Map<String, Object> re = successId(existing.getId());
+				re.put("existed", true);
+
+				return re;
+			}
+		}
+
+		AiSemanticEntity entity = new AiSemanticEntity(IDUtil.uuid());
+		entity.setSchemaId(schemaId);
+		entity.setType(AiSemanticEntity.TYPE_EXAMPLE);
+		entity.setExampleQuestion(record.getPrompt());
+		entity.setExampleSql(record.getResult());
+		entity.setCreateUserId(user.getId());
+		entity.setCreateTime(new Date());
+
+		this.aiSemanticService.add(entity);
+
+		Map<String, Object> re = successId(entity.getId());
+		re.put("existed", false);
+
+		return re;
+	}
+
 	@RequestMapping(value = "/semantic/query", produces = CONTENT_TYPE_JSON)
 	@ResponseBody
 	public List<AiSemanticEntity> semanticQuery(@RequestParam("dtbsSourceId") String dtbsSourceId) throws Throwable

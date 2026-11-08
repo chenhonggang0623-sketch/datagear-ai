@@ -92,6 +92,49 @@ public class ExampleSelectorTest
 		assertTrue(selected.isEmpty());
 	}
 
+	@Test
+	public void testIdentifierHitRanksAboveTextOnlyMatch()
+	{
+		ExampleSelector selector = new ExampleSelector();
+
+		SemanticEntry column = new SemanticEntry();
+		column.setType(SemanticEntry.TYPE_COLUMN);
+		column.setTableName("T_ORD");
+		column.setColumnName("AMT");
+		column.setName("销售额");
+		column.setSynonyms("金额,总额");
+
+		SemanticEntry table = new SemanticEntry();
+		table.setType(SemanticEntry.TYPE_TABLE);
+		table.setTableName("T_STORE");
+		table.setName("门店");
+
+		List<SemanticEntry> semantics = new ArrayList<SemanticEntry>();
+		semantics.add(column);
+		semantics.add(table);
+		semantics.add(example("统计各门店销售", "SELECT STORE, TOTAL FROM LEGACY_SALES"));
+		semantics.add(example("各店销售汇总", "SELECT S.NAME, SUM(O.AMT) FROM T_ORD O JOIN T_STORE S ON O.SID = S.ID GROUP BY S.NAME"));
+
+		List<SemanticEntry> selected = selector.select("统计各门店的销售额", semantics);
+
+		assertTrue(selected.size() >= 1);
+		assertTrue(selected.get(0).getExampleSql().contains("T_ORD"));
+	}
+
+	@Test
+	public void testNoSemanticNamesKeepsTextScoring()
+	{
+		ExampleSelector selector = new ExampleSelector();
+
+		List<SemanticEntry> semantics = Arrays.asList(
+				example("按客户统计订单金额", "SELECT customer, SUM(amount) FROM orders GROUP BY customer"),
+				example("订单状态分布", "SELECT status, COUNT(*) FROM orders GROUP BY status"));
+
+		List<SemanticEntry> selected = selector.select("统计每个客户的订单总金额", semantics);
+
+		assertEquals("按客户统计订单金额", selected.get(0).getExampleQuestion());
+	}
+
 	protected static SemanticEntry example(String question, String sql)
 	{
 		SemanticEntry entry = new SemanticEntry();

@@ -83,6 +83,10 @@
 					:disabled="pm.detail.data.adopted || !pm.detail.data.result"
 					@click="onAdopt">
 				</p-button>
+				<p-button type="button" label="<@spring.message code='ai.record.asExample' />"
+					:disabled="!pm.detail.data.adopted || !pm.detail.data.result"
+					@click="onAdoptAsExample">
+				</p-button>
 				<p-button type="button" label="<@spring.message code='close' />"
 					class="p-button-secondary" @click="pm.detail.show=false">
 				</p-button>
@@ -140,6 +144,29 @@
 				{
 					pm.detail.data.adopted = true;
 					po.loadRecords();
+				},
+				error: function()
+				{
+					$.tipError("<@spring.message code='ai.saveFailed' />");
+				}
+			});
+		},
+		onAdoptAsExample: function()
+		{
+			var pm = po.vuePageModel();
+
+			po.ajax("/ai/gen/record/adoptAsExample",
+			{
+				type: "POST",
+				contentType: "application/json",
+				dataType: "json",
+				data: { recordId: pm.detail.data.id },
+				success: function(data)
+				{
+					if(data.existed)
+						$.tipInfo("<@spring.message code='ai.record.asExampleExisted' />");
+					else
+						$.tipSuccess("<@spring.message code='ai.record.asExampleDone' />");
 				},
 				error: function()
 				{
