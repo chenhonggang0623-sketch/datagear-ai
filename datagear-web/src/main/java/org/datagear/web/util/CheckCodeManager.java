@@ -65,6 +65,37 @@ public class CheckCodeManager
 		return (name != null && this.modules.containsKey(name));
 	}
 
+	/**
+	 * 判断指定模块（忽略大小写）是否已注册。
+	 * 
+	 * @param name
+	 * @return
+	 */
+	public boolean hasModuleIgnoreCase(String name)
+	{
+		return (resolveModuleIgnoreCase(name) != null);
+	}
+
+	/**
+	 * 解析已注册模块的规范名称（忽略大小写）。
+	 * 
+	 * @param name
+	 * @return {@code null}表示未注册
+	 */
+	protected String resolveModuleIgnoreCase(String name)
+	{
+		if (name == null)
+			return null;
+
+		for (String module : this.modules.keySet())
+		{
+			if (module.equalsIgnoreCase(name))
+				return module;
+		}
+
+		return null;
+	}
+
 	public void putModule(String name)
 	{
 		this.modules.put(name, true);
@@ -116,10 +147,12 @@ public class CheckCodeManager
 	 */
 	public void setCheckCode(HttpSession session, String module, String code) throws IllegalArgumentException
 	{
-		if (!this.hasModule(module))
+		String resolved = resolveModuleIgnoreCase(module);
+
+		if (resolved == null)
 			throw new IllegalArgumentException("Illegal module : " + module);
 
-		module = toSessionCheckCodeKey(module);
+		module = toSessionCheckCodeKey(resolved);
 		session.setAttribute(module, code);
 	}
 
@@ -165,6 +198,8 @@ public class CheckCodeManager
 
 	protected String toSessionCheckCodeKey(String module)
 	{
-		return SESSION_CHECK_CODE_PREFIX + module;
+		String resolved = resolveModuleIgnoreCase(module);
+
+		return SESSION_CHECK_CODE_PREFIX + (resolved == null ? module : resolved);
 	}
 }
