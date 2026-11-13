@@ -921,7 +921,13 @@ public class StringUtil
 	 */
 	public static String truncate(String s, int len, String ellipsis)
 	{
-		if (s == null || s.length() <= len)
+		if (s == null)
+			return s;
+
+		if (len < 0)
+			return "";
+
+		if (s.length() <= len)
 			return s;
 
 		s = s.substring(0, len);
