@@ -87,9 +87,9 @@ public class CheckCodeController extends AbstractController
 
 	@RequestMapping("")
 	public void index(HttpServletRequest request, HttpServletResponse response,
-			HttpSession session, @RequestParam("m") String module) throws IOException
+			HttpSession session, @RequestParam(value = "m", required = false) String module) throws IOException
 	{
-		if (!this.checkCodeManager.hasModule(module))
+		if (StringUtil.isBlank(module) || !this.checkCodeManager.hasModule(module))
 			throw new IllegalInputException();
 
 		CheckCodeProperties properties = getCheckCodeProperties();
