@@ -62,7 +62,7 @@ public class CheckCodeManager
 
 	public boolean hasModule(String name)
 	{
-		return this.modules.containsKey(name);
+		return (name != null && this.modules.containsKey(name));
 	}
 
 	public void putModule(String name)
