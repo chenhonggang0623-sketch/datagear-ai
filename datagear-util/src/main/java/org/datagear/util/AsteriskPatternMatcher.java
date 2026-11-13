@@ -121,15 +121,44 @@ public class AsteriskPatternMatcher
 		return rp.matcher(text).matches();
 	}
 
+	/**
+	 * 是否匹配，并指定是否忽略大小写。
+	 * 
+	 * @param pattern
+	 * @param text
+	 * @param ignoreCase
+	 * @return
+	 */
+	public boolean matches(String pattern, String text, boolean ignoreCase)
+	{
+		if (ignoreCase == isIgnoreCase())
+			return matches(pattern, text);
+
+		return new AsteriskPatternMatcher(ignoreCase).matches(pattern, text);
+	}
+
+	/**
+	 * 是否忽略大小写匹配。
+	 * 
+	 * @param pattern
+	 * @param text
+	 * @return
+	 */
+	public boolean matchesIgnoreCase(String pattern, String text)
+	{
+		return matches(pattern, text, true);
+	}
+
 	protected Pattern getRegexPattern(String pattern)
 	{
-		WeakReference<Pattern> ref = this.patternRegexCache.get(pattern);
+		String cacheKey = (isIgnoreCase() ? "ignoreCase:" : "caseSensitive:") + pattern;
+		WeakReference<Pattern> ref = this.patternRegexCache.get(cacheKey);
 		Pattern p = (ref == null ? null : ref.get());
 
 		if (p == null)
 		{
 			p = buildPattern(pattern);
-			this.patternRegexCache.put(pattern, new WeakReference<Pattern>(p));
+			this.patternRegexCache.put(cacheKey, new WeakReference<Pattern>(p));
 		}
 
 		return p;
