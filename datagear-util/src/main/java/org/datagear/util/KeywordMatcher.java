@@ -18,7 +18,6 @@
 package org.datagear.util;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -65,7 +64,7 @@ public class KeywordMatcher
 		Pattern pattern = toPattern(keyword);
 
 		if (pattern == null)
-			return list;
+			return new ArrayList<>();
 
 		List<T> result = new ArrayList<>();
 
@@ -92,7 +91,7 @@ public class KeywordMatcher
 		Pattern pattern = toPattern(keyword);
 
 		if (pattern == null)
-			return Arrays.asList(array);
+			return new ArrayList<>();
 
 		List<T> result = new ArrayList<>();
 
@@ -129,11 +128,11 @@ public class KeywordMatcher
 	 * 将查询关键字解析为{@linkplain Pattern}。
 	 * 
 	 * @param keyword
-	 * @return 当{@code keyword}为{@code null}、{@code ""}时返回{@code null}
+	 * @return 当{@code keyword}为{@code null}、空串、空白串时返回{@code null}
 	 */
 	protected Pattern toPattern(String keyword)
 	{
-		if (keyword == null || keyword.isEmpty())
+		if (StringUtil.isBlank(keyword))
 			return null;
 
 		if (!keyword.startsWith("%") && !keyword.endsWith("%"))
