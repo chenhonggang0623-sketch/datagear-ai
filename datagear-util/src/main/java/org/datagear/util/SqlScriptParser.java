@@ -56,6 +56,8 @@ public class SqlScriptParser
 
 	public static final int SQL_SNIPPET_STRING = 2;
 
+	public static final int SQL_SNIPPET_STRING_DOUBLE = 16;
+
 	public static final int SQL_SNIPPET_COMMENT_LINE = 4;
 
 	public static final int SQL_SNIPPET_COMMENT_BLOCK = 8;
@@ -297,12 +299,15 @@ public class SqlScriptParser
 				// 没有分隔符
 				if (delimiterIndex < 0)
 				{
+					String sqlRemainder = line.substring(handleIndex);
+					boolean isCommentRemainder = sqlRemainder.trim().startsWith("--");
+
 					// 忽略无用注释行
-					if (isCommentLine && isSqlBuilderEmpty)
+					if (isSqlBuilderEmpty && (isCommentLine || isCommentRemainder))
 						;
 					else
 					{
-						sqlBuilder.append(line.substring(handleIndex));
+						sqlBuilder.append(sqlRemainder);
 						sqlBuilder.append(LINE_SEPARATOR);
 
 						isSqlBuilderEmpty = false;
@@ -384,7 +389,9 @@ public class SqlScriptParser
 			int endIndex = -1;
 
 			if (sqlSnippetType == SQL_SNIPPET_STRING)
-				endIndex = findSqlStringEndIndex(line, startIndex);
+				endIndex = findSqlStringEndIndex(line, startIndex, '\'');
+			else if (sqlSnippetType == SQL_SNIPPET_STRING_DOUBLE)
+				endIndex = findSqlStringEndIndex(line, startIndex, '"');
 			else if (sqlSnippetType == SQL_SNIPPET_COMMENT_LINE)
 				endIndex = findSqlCommentLineEndIndex(line, startIndex);
 			else if (sqlSnippetType == SQL_SNIPPET_COMMENT_BLOCK)
@@ -404,14 +411,14 @@ public class SqlScriptParser
 		{
 			char c = line.charAt(i);
 
-			if (c == '\'')
+			if (c == '\'' || c == '"')
 			{
-				i = findSqlStringEndIndex(line, i + 1);
+				i = findSqlStringEndIndex(line, i + 1, c);
 
 				if (i < 0)
 				{
 					i = lineLength;
-					setCurrentSqlSnippet(SQL_SNIPPET_STRING);
+					setCurrentSqlSnippet(c == '\'' ? SQL_SNIPPET_STRING : SQL_SNIPPET_STRING_DOUBLE);
 				}
 			}
 			else if (c == '-')
@@ -521,17 +528,33 @@ public class SqlScriptParser
 	 */
 	protected int findSqlStringEndIndex(String line, int startIndex)
 	{
+		return findSqlStringEndIndex(line, startIndex, '\'');
+	}
+
+	/**
+	 * 查找SQL字符串结束位置（结束引号的下一个位置）。
+	 * <p>
+	 * 返回{@code <0}表示没有结束。
+	 * </p>
+	 * 
+	 * @param line
+	 * @param startIndex
+	 * @param quote
+	 * @return
+	 */
+	protected int findSqlStringEndIndex(String line, int startIndex, char quote)
+	{
 		int length = line.length();
 
 		for (int i = startIndex; i < length; i++)
 		{
 			char c = line.charAt(i);
 
-			if (c == '\'')
+			if (c == quote)
 			{
 				char cn = (i + 1 >= length ? 0 : line.charAt(i + 1));
 
-				if (cn == '\'')
+				if (cn == quote)
 					i += 1;
 				else
 					return i + 1;
@@ -596,7 +619,7 @@ public class SqlScriptParser
 	protected boolean addSqlStatement(List<SqlStatement> sqlStatements, StringBuilder sqlBuilder)
 	{
 		String sql = sqlBuilder.toString().trim();
-		if (!sql.isEmpty() && !isBlockComment(sql))
+		if (!sql.isEmpty() && !isCommentOnly(sql))
 		{
 			SqlStatement sqlStatement = new SqlStatement(sql, _currentSqlStartRow, _currentSqlStartColumn,
 					_currentSqlEndRow, _currentSqlEndColumn);
@@ -621,6 +644,48 @@ public class SqlScriptParser
 	protected boolean isBlockComment(String trimmedString)
 	{
 		return trimmedString.startsWith("/*") && trimmedString.endsWith("*/");
+	}
+
+	/**
+	 * 判断字符串是否仅由注释（行注释、块注释）和空白组成。
+	 * 
+	 * @param string
+	 * @return
+	 */
+	protected boolean isCommentOnly(String string)
+	{
+		int length = string.length();
+
+		for (int i = 0; i < length;)
+		{
+			char c = string.charAt(i);
+
+			if (Character.isWhitespace(c))
+			{
+				i += 1;
+			}
+			else if (c == '-' && i + 1 < length && string.charAt(i + 1) == '-')
+			{
+				i += 2;
+
+				while (i < length && string.charAt(i) != '\n' && string.charAt(i) != '\r')
+					i += 1;
+			}
+			else if (c == '/' && i + 1 < length && string.charAt(i + 1) == '*')
+			{
+				int endIndex = string.indexOf("*/", i + 2);
+
+				// 未结束的块注释一直延续到脚本末尾
+				if (endIndex < 0)
+					return true;
+
+				i = endIndex + 2;
+			}
+			else
+				return false;
+		}
+
+		return true;
 	}
 
 	/**
