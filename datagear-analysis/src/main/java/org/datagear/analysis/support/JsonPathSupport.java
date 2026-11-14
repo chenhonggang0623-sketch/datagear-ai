@@ -199,6 +199,59 @@ public class JsonPathSupport
 	}
 
 	/**
+	 * 读取JSON路径结果的长整数值。
+	 * 
+	 * @param root
+	 *            允许{@code null}
+	 * @param path
+	 *            允许{@code null}，支持省略{@code '$'}的简化模式
+	 * @param fallback
+	 *            路径缺失或无法解析时返回的默认值
+	 * @return
+	 */
+	public long readLong(Object root, String path, long fallback)
+	{
+		if (root == null || StringUtil.isBlank(path))
+			return fallback;
+
+		Object value;
+
+		try
+		{
+			value = resolve(root, path);
+		}
+		catch (Throwable t)
+		{
+			return fallback;
+		}
+
+		if (value == null)
+			return fallback;
+
+		if (value instanceof Number)
+			return ((Number) value).longValue();
+
+		if (value instanceof CharSequence)
+		{
+			String valueString = value.toString().trim();
+
+			if (valueString.isEmpty())
+				return fallback;
+
+			try
+			{
+				return Long.parseLong(valueString);
+			}
+			catch (NumberFormatException e)
+			{
+				return fallback;
+			}
+		}
+
+		return fallback;
+	}
+
+	/**
 	 * 读取JSON路径结果的布尔值。
 	 * <p>
 	 * 仅支持{@linkplain Boolean}，以及忽略大小写为{@code "true"}、{@code "false"}的字符串；
