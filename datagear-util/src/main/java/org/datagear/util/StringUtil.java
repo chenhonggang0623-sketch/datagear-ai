@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.StringTokenizer;
 
@@ -230,6 +231,26 @@ public class StringUtil
 		}
 
 		return count;
+	}
+
+	/**
+	 * 判断字符串是否包含指定标记，忽略大小写。
+	 * <p>
+	 * 如果{@code s}、{@code token}为{@code null}，返回{@code false}。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许为{@code null}
+	 * @param token
+	 *            允许为{@code null}
+	 * @return
+	 */
+	public static boolean containsIgnoreCase(String s, String token)
+	{
+		if (s == null || token == null)
+			return false;
+
+		return s.toLowerCase(Locale.ROOT).contains(token.toLowerCase(Locale.ROOT));
 	}
 
 	/**
