@@ -1141,6 +1141,36 @@ public class StringUtil
 	}
 
 	/**
+	 * 缩写字符串。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}；如果{@code s}的长度不大于{@code max}，
+	 * 则原样返回；否则截断并以{@code "..."}结尾，且总长度不超过{@code max}。
+	 * </p>
+	 * <p>
+	 * 当{@code max}小于{@code 3}时，直接截断，不添加{@code "..."}。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许{@code null}
+	 * @param max
+	 *            最大长度
+	 * @return
+	 */
+	public static String abbreviate(String s, int max)
+	{
+		if (s == null)
+			return null;
+
+		if (s.length() <= max)
+			return s;
+
+		if (max < 3)
+			return s.substring(0, (max < 0 ? 0 : max));
+
+		return s.substring(0, max - 3) + "...";
+	}
+
+	/**
 	 * 截断字符串。
 	 * 
 	 * @param o
