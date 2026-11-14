@@ -567,6 +567,38 @@ public class StringUtil
 	}
 
 	/**
+	 * 反转字符串。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}；处理时不会拆分代理对。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许{@code null}
+	 * @return
+	 */
+	public static String reverse(String s)
+	{
+		if (s == null)
+			return null;
+
+		int len = s.length();
+
+		if (len <= 1)
+			return s;
+
+		StringBuilder sb = new StringBuilder(len);
+
+		for (int i = len; i > 0;)
+		{
+			int codePoint = s.codePointBefore(i);
+			sb.appendCodePoint(codePoint);
+			i -= Character.charCount(codePoint);
+		}
+
+		return sb.toString();
+	}
+
+	/**
 	 * 转义HTML字符串。
 	 * 
 	 * @param s
