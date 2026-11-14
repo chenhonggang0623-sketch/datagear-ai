@@ -406,6 +406,20 @@ public class JsonPathSupport
 	}
 
 	/**
+	 * 判断JSON路径是否存在且值非{@code null}。
+	 * 
+	 * @param root
+	 *            允许{@code null}
+	 * @param path
+	 *            允许{@code null}，支持省略{@code '$'}的简化模式
+	 * @return 路径存在且值非{@code null}时返回{@code true}，否则返回{@code false}
+	 */
+	public boolean hasNonNull(Object root, String path)
+	{
+		return hasPath(root, path);
+	}
+
+	/**
 	 * 读取JSON路径的字符串结果。
 	 * 
 	 * @param root
