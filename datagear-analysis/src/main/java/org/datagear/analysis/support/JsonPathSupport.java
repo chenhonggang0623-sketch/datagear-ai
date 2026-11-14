@@ -199,6 +199,71 @@ public class JsonPathSupport
 	}
 
 	/**
+	 * 读取JSON路径结果的浮点数值。
+	 * 
+	 * @param root
+	 *            允许{@code null}
+	 * @param path
+	 *            允许{@code null}，支持省略{@code '$'}的简化模式
+	 * @param fallback
+	 *            路径缺失或无法解析时返回的默认值
+	 * @return
+	 */
+	public double readDouble(Object root, String path, double fallback)
+	{
+		if (root == null || StringUtil.isBlank(path))
+			return fallback;
+
+		Object value;
+
+		try
+		{
+			value = resolve(root, path);
+		}
+		catch (Throwable t)
+		{
+			return fallback;
+		}
+
+		if (value == null)
+			return fallback;
+
+		if (value instanceof Number)
+		{
+			double valueDouble = ((Number) value).doubleValue();
+
+			if (Double.isNaN(valueDouble) || Double.isInfinite(valueDouble))
+				return fallback;
+
+			return valueDouble;
+		}
+
+		if (value instanceof CharSequence)
+		{
+			String valueString = value.toString().trim();
+
+			if (valueString.isEmpty())
+				return fallback;
+
+			try
+			{
+				double valueDouble = Double.parseDouble(valueString);
+
+				if (Double.isNaN(valueDouble) || Double.isInfinite(valueDouble))
+					return fallback;
+
+				return valueDouble;
+			}
+			catch (NumberFormatException e)
+			{
+				return fallback;
+			}
+		}
+
+		return fallback;
+	}
+
+	/**
 	 * 判断JSON路径是否存在且值非{@code null}。
 	 * 
 	 * @param data
