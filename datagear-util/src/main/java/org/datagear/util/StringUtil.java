@@ -1058,6 +1058,44 @@ public class StringUtil
 	}
 
 	/**
+	 * 在字符串左侧补齐至指定长度。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}；如果{@code s}的长度不小于{@code width}，
+	 * 则原样返回；否则在左侧用{@code pad}补齐至{@code width}。
+	 * </p>
+	 * <p>
+	 * 当{@code width}小于等于{@code 0}时，视为无需补齐，原样返回，不会抛出异常。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许{@code null}
+	 * @param width
+	 *            目标长度
+	 * @param pad
+	 *            补齐字符
+	 * @return
+	 */
+	public static String leftPad(String s, int width, char pad)
+	{
+		if (s == null)
+			return null;
+
+		int len = s.length();
+
+		if (len >= width)
+			return s;
+
+		StringBuilder sb = new StringBuilder(width);
+
+		for (int i = len; i < width; i++)
+			sb.append(pad);
+
+		sb.append(s);
+
+		return sb.toString();
+	}
+
+	/**
 	 * 截断字符串。
 	 * 
 	 * @param o
