@@ -30,6 +30,7 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.Configuration;
 import com.jayway.jsonpath.JsonPath;
+import com.jayway.jsonpath.PathNotFoundException;
 import com.jayway.jsonpath.spi.json.JacksonJsonProvider;
 import com.jayway.jsonpath.spi.mapper.JacksonMappingProvider;
 
@@ -106,6 +107,48 @@ public class JsonPathSupport
 		}
 
 		return data;
+	}
+
+	/**
+	 * 读取JSON路径的字符串结果。
+	 * 
+	 * @param root
+	 *            允许{@code null}
+	 * @param path
+	 *            允许{@code null}
+	 * @return 路径不存在或值为{@code null}时返回{@code null}，否则返回{@linkplain String#valueOf(Object)}
+	 * @throws ReadJsonDataPathException
+	 */
+	public String readString(Object root, String path)
+	{
+		Object value;
+
+		try
+		{
+			value = resolve(root, path);
+		}
+		catch (ReadJsonDataPathException e)
+		{
+			if (isPathNotFoundException(e))
+				return null;
+
+			throw e;
+		}
+
+		return (value == null ? null : String.valueOf(value));
+	}
+
+	protected boolean isPathNotFoundException(Throwable t)
+	{
+		while (t != null)
+		{
+			if (t instanceof PathNotFoundException)
+				return true;
+
+			t = t.getCause();
+		}
+
+		return false;
 	}
 
 	protected boolean isNullIntermediatePath(Object data, String jsonPath)
