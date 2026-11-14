@@ -1278,6 +1278,67 @@ public class StringUtil
 	}
 
 	/**
+	 * 截断字符串，保留首尾并以{@code "..."}居中省略。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}；如果{@code s}的长度不大于{@code max}，
+	 * 则原样返回；否则保留首尾，中间以{@code "..."}省略，且总长度不超过{@code max}。
+	 * </p>
+	 * <p>
+	 * 当{@code max}小于{@code 3}时，直接截断，不添加{@code "..."}；当{@code max}不大于{@code 0}时，返回空串。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许{@code null}
+	 * @param max
+	 *            最大长度
+	 * @return
+	 */
+	public static String truncateMiddle(String s, int max)
+	{
+		if (s == null)
+			return null;
+
+		int len = s.length();
+
+		if (len <= max)
+			return s;
+
+		if (max < 3)
+			return s.substring(0, safePrefixEnd(s, (max < 0 ? 0 : max)));
+
+		int remain = max - 3;
+		int suffixLen = remain / 2;
+		int prefixLen = remain - suffixLen;
+
+		int prefixEnd = safePrefixEnd(s, prefixLen);
+		int suffixStart = safeSuffixStart(s, suffixLen);
+
+		return s.substring(0, prefixEnd) + "..." + s.substring(suffixStart);
+	}
+
+	private static int safePrefixEnd(String s, int charCount)
+	{
+		int end = (charCount > s.length() ? s.length() : charCount);
+
+		if (end > 0 && end < s.length() && Character.isHighSurrogate(s.charAt(end - 1))
+				&& Character.isLowSurrogate(s.charAt(end)))
+			end--;
+
+		return end;
+	}
+
+	private static int safeSuffixStart(String s, int charCount)
+	{
+		int start = s.length() - charCount;
+
+		if (start > 0 && start < s.length() && Character.isLowSurrogate(s.charAt(start))
+				&& Character.isHighSurrogate(s.charAt(start - 1)))
+			start++;
+
+		return start;
+	}
+
+	/**
 	 * 截断字符串。
 	 * 
 	 * @param o
