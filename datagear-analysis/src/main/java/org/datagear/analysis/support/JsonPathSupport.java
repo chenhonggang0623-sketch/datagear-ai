@@ -131,36 +131,36 @@ public class JsonPathSupport
 					List<?> list = (List<?>) node;
 
 					if (index < 0 || index >= list.size())
-						return false;
+						return true;
 
 					node = list.get(index);
 				}
 				else if (node.getClass().isArray())
 				{
 					if (index < 0 || index >= java.lang.reflect.Array.getLength(node))
-						return false;
+						return true;
 
 					node = java.lang.reflect.Array.get(node, index);
 				}
 				else
-					return false;
+					return true;
 			}
 			else
 			{
 				if (!(node instanceof Map<?, ?>))
-					return false;
+					return true;
 
 				Map<?, ?> map = (Map<?, ?>) node;
 				String name = (String) token;
 
 				if (!map.containsKey(name))
-					return false;
+					return true;
 
 				node = map.get(name);
 			}
 		}
 
-		return false;
+		return node == null;
 	}
 
 	protected List<Object> resolveJsonPathTokens(String jsonPath)
