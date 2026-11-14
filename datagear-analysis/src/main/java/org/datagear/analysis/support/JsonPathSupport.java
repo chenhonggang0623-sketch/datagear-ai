@@ -17,6 +17,7 @@
 
 package org.datagear.analysis.support;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -29,7 +30,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.Configuration;
+import com.jayway.jsonpath.InvalidPathException;
 import com.jayway.jsonpath.JsonPath;
+import com.jayway.jsonpath.PathNotFoundException;
 import com.jayway.jsonpath.spi.json.JacksonJsonProvider;
 import com.jayway.jsonpath.spi.mapper.JacksonMappingProvider;
 
@@ -59,6 +62,28 @@ public class JsonPathSupport
 	public void setConfiguration(Configuration configuration)
 	{
 		this.configuration = configuration;
+	}
+
+	/**
+	 * 将对象转换为JSON字符串。
+	 * 
+	 * @param value
+	 *            允许{@code null}
+	 * @return {@code value}为{@code null}时返回{@code "null"}，序列化失败时返回{@code null}
+	 */
+	public String toJsonString(Object value)
+	{
+		if (value == null)
+			return "null";
+
+		try
+		{
+			return JsonSupport.generate(value);
+		}
+		catch (JsonProcessingException e)
+		{
+			return null;
+		}
 	}
 
 	/**
@@ -106,6 +131,152 @@ public class JsonPathSupport
 		}
 
 		return data;
+	}
+
+	/**
+	 * 读取JSON路径结果的整数值。
+	 * 
+	 * @param root
+	 *            允许{@code null}
+	 * @param path
+	 *            允许{@code null}，支持省略{@code '$'}的简化模式
+	 * @param fallback
+	 *            路径缺失或无法解析时返回的默认值
+	 * @return
+	 */
+	public int readInt(Object root, String path, int fallback)
+	{
+		if (root == null || StringUtil.isBlank(path))
+			return fallback;
+
+		Object value;
+
+		try
+		{
+			value = resolve(root, path);
+		}
+		catch (Throwable t)
+		{
+			return fallback;
+		}
+
+		if (!(value instanceof Number))
+			return fallback;
+
+		Number number = (Number) value;
+
+		if (number instanceof Byte || number instanceof Short || number instanceof Integer)
+			return number.intValue();
+
+		if (number instanceof Long)
+		{
+			long valueLong = number.longValue();
+
+			return (valueLong >= Integer.MIN_VALUE && valueLong <= Integer.MAX_VALUE ? (int) valueLong : fallback);
+		}
+
+		if (number instanceof Float || number instanceof Double)
+		{
+			double valueDouble = number.doubleValue();
+
+			if (Double.isNaN(valueDouble) || Double.isInfinite(valueDouble) || valueDouble != Math.rint(valueDouble))
+				return fallback;
+
+			if (valueDouble < Integer.MIN_VALUE || valueDouble > Integer.MAX_VALUE)
+				return fallback;
+
+			return (int) valueDouble;
+		}
+
+		try
+		{
+			return new BigDecimal(number.toString()).intValueExact();
+		}
+		catch (NumberFormatException | ArithmeticException e)
+		{
+			return fallback;
+		}
+	}
+
+	/**
+	 * 判断JSON路径是否存在且值非{@code null}。
+	 * 
+	 * @param data
+	 *            允许{@code null}
+	 * @param jsonPath
+	 *            允许{@code null}，支持省略{@code '$'}的简化模式
+	 * @return 路径存在且值非{@code null}时返回{@code true}，路径非法或不存在时返回{@code false}
+	 */
+	public boolean hasPath(Object data, String jsonPath)
+	{
+		if (data == null || StringUtil.isEmpty(jsonPath))
+			return false;
+
+		String stdDataJsonPath = jsonPath.trim();
+
+		if (StringUtil.isEmpty(stdDataJsonPath))
+			return false;
+
+		if (!stdDataJsonPath.startsWith("$"))
+		{
+			if (stdDataJsonPath.startsWith("["))
+				stdDataJsonPath = "$" + stdDataJsonPath;
+			else
+				stdDataJsonPath = "$." + stdDataJsonPath;
+		}
+
+		try
+		{
+			Object value = JsonPath.compile(stdDataJsonPath).read(data, getConfiguration());
+			return (value != null);
+		}
+		catch (PathNotFoundException e)
+		{
+			return false;
+		}
+		catch (InvalidPathException e)
+		{
+			return false;
+		}
+	 * 读取JSON路径的字符串结果。
+	 * 
+	 * @param root
+	 *            允许{@code null}
+	 * @param path
+	 *            允许{@code null}
+	 * @return 路径不存在或值为{@code null}时返回{@code null}，否则返回{@linkplain String#valueOf(Object)}
+	 * @throws ReadJsonDataPathException
+	 */
+	public String readString(Object root, String path)
+	{
+		Object value;
+
+		try
+		{
+			value = resolve(root, path);
+		}
+		catch (ReadJsonDataPathException e)
+		{
+			if (isPathNotFoundException(e))
+				return null;
+
+			throw e;
+		}
+
+		return (value == null ? null : String.valueOf(value));
+	}
+
+	protected boolean isPathNotFoundException(Throwable t)
+	{
+		while (t != null)
+		{
+			if (t instanceof PathNotFoundException)
+				return true;
+
+			t = t.getCause();
+		}
+
+		return false;
 	}
 
 	protected boolean isNullIntermediatePath(Object data, String jsonPath)

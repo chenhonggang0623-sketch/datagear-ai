@@ -78,6 +78,39 @@ public class StringUtil
 	}
 
 	/**
+	 * 删除字符串中的所有空白字符。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许{@code null}
+	 * @return
+	 */
+	public static String removeWhitespace(String s)
+	{
+		if (s == null)
+			return null;
+
+		int len = s.length();
+
+		if (len == 0)
+			return s;
+
+		StringBuilder sb = new StringBuilder(len);
+
+		for (int i = 0; i < len; i++)
+		{
+			char c = s.charAt(i);
+
+			if (!Character.isWhitespace(c))
+				sb.append(c);
+		}
+
+		return sb.toString();
+	}
+
+	/**
 	 * 字符串是否为{@code null}、空。
 	 * 
 	 * @param s
@@ -168,6 +201,35 @@ public class StringUtil
 			return (b == null);
 		else
 			return a.equals(b);
+	}
+
+	/**
+	 * 统计字符串中指定标记的非重叠出现次数。
+	 * <p>
+	 * 如果{@code source}、{@code token}为{@code null}，或者{@code token}为空串，返回{@code 0}。
+	 * </p>
+	 * 
+	 * @param source
+	 *            允许为{@code null}
+	 * @param token
+	 *            允许为{@code null}
+	 * @return
+	 */
+	public static int countMatches(String source, String token)
+	{
+		if (source == null || token == null || token.isEmpty())
+			return 0;
+
+		int count = 0;
+		int index = 0;
+
+		while ((index = source.indexOf(token, index)) >= 0)
+		{
+			count++;
+			index += token.length();
+		}
+
+		return count;
 	}
 
 	/**
@@ -403,6 +465,23 @@ public class StringUtil
 	}
 
 	/**
+	 * 将字符串首字母转为大写，其余字符不变。
+	 * <p>
+	 * 如果{@code str}为{@code null}、空串，则原样返回。
+	 * </p>
+	 * 
+	 * @param str
+	 * @return
+	 */
+	public static String capitalize(String str)
+	{
+		if (str == null || str.isEmpty())
+			return str;
+
+		return Character.toUpperCase(str.charAt(0)) + str.substring(1);
+	}
+
+	/**
 	 * 转义HTML字符串。
 	 * 
 	 * @param s
@@ -436,6 +515,11 @@ public class StringUtil
 				case '"':
 				{
 					sb.append("&quot;");
+					break;
+				}
+				case '\'':
+				{
+					sb.append("&#39;");
 					break;
 				}
 				case '&':
@@ -934,6 +1018,43 @@ public class StringUtil
 		{
 			return o.toString();
 		}
+	}
+
+	/**
+	 * 在字符串右侧补齐至指定长度。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}；如果{@code s}的长度不小于{@code width}，
+	 * 则原样返回；否则在右侧用{@code pad}补齐至{@code width}。
+	 * </p>
+	 * <p>
+	 * 当{@code width}小于等于{@code 0}时，视为无需补齐，原样返回，不会抛出异常。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许{@code null}
+	 * @param width
+	 *            目标长度
+	 * @param pad
+	 *            补齐字符
+	 * @return
+	 */
+	public static String padRight(String s, int width, char pad)
+	{
+		if (s == null)
+			return null;
+
+		int len = s.length();
+
+		if (len >= width)
+			return s;
+
+		StringBuilder sb = new StringBuilder(width);
+		sb.append(s);
+
+		for (int i = len; i < width; i++)
+			sb.append(pad);
+
+		return sb.toString();
 	}
 
 	/**
