@@ -160,6 +160,39 @@ public class StringUtil
 	}
 
 	/**
+	 * 字符串是否为数字。
+	 * <p>
+	 * {@code null}、空串、非数字内容将返回{@code false}，纯数字（可带正负号）将返回{@code true}。
+	 * </p>
+	 * 
+	 * @param s
+	 * @return
+	 */
+	public static boolean isNumeric(String s)
+	{
+		if (isEmpty(s))
+			return false;
+
+		int len = s.length();
+		int start = 0;
+		char first = s.charAt(0);
+
+		if (first == '+' || first == '-')
+			start = 1;
+
+		if (start >= len)
+			return false;
+
+		for (int i = start; i < len; i++)
+		{
+			if (!Character.isDigit(s.charAt(i)))
+				return false;
+		}
+
+		return true;
+	}
+
+	/**
 	 * 简单拆分字符串，空片段将被忽略。
 	 * 
 	 * @param text
