@@ -17,8 +17,10 @@
 
 package org.datagear.analysis.support;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.datagear.util.StringUtil;
@@ -96,11 +98,171 @@ public class JsonPathSupport
 			}
 			catch (Throwable t)
 			{
+				if (isNullIntermediatePath(data, stdDataJsonPath))
+					return null;
+
 				throw new ReadJsonDataPathException(jsonPath, t);
 			}
 		}
 
 		return data;
+	}
+
+	protected boolean isNullIntermediatePath(Object data, String jsonPath)
+	{
+		List<Object> tokens = resolveJsonPathTokens(jsonPath);
+
+		if (tokens == null || tokens.isEmpty())
+			return false;
+
+		Object node = data;
+
+		for (Object token : tokens)
+		{
+			if (node == null)
+				return true;
+
+			if (token instanceof Integer)
+			{
+				int index = ((Integer) token).intValue();
+
+				if (node instanceof List<?>)
+				{
+					List<?> list = (List<?>) node;
+
+					if (index < 0 || index >= list.size())
+						return false;
+
+					node = list.get(index);
+				}
+				else if (node.getClass().isArray())
+				{
+					if (index < 0 || index >= java.lang.reflect.Array.getLength(node))
+						return false;
+
+					node = java.lang.reflect.Array.get(node, index);
+				}
+				else
+					return false;
+			}
+			else
+			{
+				if (!(node instanceof Map<?, ?>))
+					return false;
+
+				Map<?, ?> map = (Map<?, ?>) node;
+				String name = (String) token;
+
+				if (!map.containsKey(name))
+					return false;
+
+				node = map.get(name);
+			}
+		}
+
+		return false;
+	}
+
+	protected List<Object> resolveJsonPathTokens(String jsonPath)
+	{
+		if (jsonPath == null)
+			return null;
+
+		List<Object> tokens = new ArrayList<>();
+		int length = jsonPath.length();
+		int i = 0;
+
+		if (i < length && jsonPath.charAt(i) == '$')
+			i++;
+
+		while (i < length)
+		{
+			char c = jsonPath.charAt(i);
+
+			if (c == '.')
+			{
+				i++;
+
+				int start = i;
+
+				while (i < length && jsonPath.charAt(i) != '.' && jsonPath.charAt(i) != '[')
+					i++;
+
+				if (start == i)
+					return null;
+
+				String name = jsonPath.substring(start, i);
+
+				if (name.indexOf('*') >= 0 || name.indexOf('?') >= 0)
+					return null;
+
+				tokens.add(name);
+			}
+			else if (c == '[')
+			{
+				i++;
+
+				if (i >= length)
+					return null;
+
+				char quote = jsonPath.charAt(i);
+
+				if (quote == '\'' || quote == '"')
+				{
+					i++;
+
+					StringBuilder name = new StringBuilder();
+					boolean closed = false;
+
+					while (i < length)
+					{
+						char cc = jsonPath.charAt(i++);
+
+						if (cc == '\\' && i < length)
+							name.append(jsonPath.charAt(i++));
+						else if (cc == quote)
+						{
+							closed = true;
+							break;
+						}
+						else
+							name.append(cc);
+					}
+
+					if (!closed || i >= length || jsonPath.charAt(i) != ']')
+						return null;
+
+					i++;
+					tokens.add(name.toString());
+				}
+				else
+				{
+					int start = i;
+
+					while (i < length && jsonPath.charAt(i) != ']')
+						i++;
+
+					if (i >= length)
+						return null;
+
+					String content = jsonPath.substring(start, i);
+					i++;
+
+					try
+					{
+						tokens.add(Integer.valueOf(content.trim()));
+					}
+					catch (NumberFormatException e)
+					{
+						return null;
+					}
+				}
+			}
+			else
+				return null;
+		}
+
+		return tokens;
 	}
 
 	/**
