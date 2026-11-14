@@ -517,6 +517,11 @@ public class StringUtil
 					sb.append("&quot;");
 					break;
 				}
+				case '\'':
+				{
+					sb.append("&#39;");
+					break;
+				}
 				case '&':
 				{
 					sb.append("&amp;");
