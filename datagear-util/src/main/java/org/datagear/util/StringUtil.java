@@ -403,6 +403,23 @@ public class StringUtil
 	}
 
 	/**
+	 * 将字符串首字母转为大写，其余字符不变。
+	 * <p>
+	 * 如果{@code str}为{@code null}、空串，则原样返回。
+	 * </p>
+	 * 
+	 * @param str
+	 * @return
+	 */
+	public static String capitalize(String str)
+	{
+		if (str == null || str.isEmpty())
+			return str;
+
+		return Character.toUpperCase(str.charAt(0)) + str.substring(1);
+	}
+
+	/**
 	 * 转义HTML字符串。
 	 * 
 	 * @param s
