@@ -64,6 +64,28 @@ public class JsonPathSupport
 	}
 
 	/**
+	 * 将对象转换为JSON字符串。
+	 * 
+	 * @param value
+	 *            允许{@code null}
+	 * @return {@code value}为{@code null}时返回{@code "null"}，序列化失败时返回{@code null}
+	 */
+	public String toJsonString(Object value)
+	{
+		if (value == null)
+			return "null";
+
+		try
+		{
+			return JsonSupport.generate(value);
+		}
+		catch (JsonProcessingException e)
+		{
+			return null;
+		}
+	}
+
+	/**
 	 * 解析JSON路径结果。
 	 * 
 	 * @param data
