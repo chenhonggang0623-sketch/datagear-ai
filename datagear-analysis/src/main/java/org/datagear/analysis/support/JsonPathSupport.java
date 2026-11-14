@@ -238,6 +238,9 @@ public class JsonPathSupport
 		{
 			return false;
 		}
+	}
+
+	/**
 	 * 读取JSON路径的字符串结果。
 	 * 
 	 * @param root
