@@ -78,6 +78,39 @@ public class StringUtil
 	}
 
 	/**
+	 * 删除字符串中的所有空白字符。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许{@code null}
+	 * @return
+	 */
+	public static String removeWhitespace(String s)
+	{
+		if (s == null)
+			return null;
+
+		int len = s.length();
+
+		if (len == 0)
+			return s;
+
+		StringBuilder sb = new StringBuilder(len);
+
+		for (int i = 0; i < len; i++)
+		{
+			char c = s.charAt(i);
+
+			if (!Character.isWhitespace(c))
+				sb.append(c);
+		}
+
+		return sb.toString();
+	}
+
+	/**
 	 * 字符串是否为{@code null}、空。
 	 * 
 	 * @param s
