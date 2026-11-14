@@ -29,7 +29,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.Configuration;
+import com.jayway.jsonpath.InvalidPathException;
 import com.jayway.jsonpath.JsonPath;
+import com.jayway.jsonpath.PathNotFoundException;
 import com.jayway.jsonpath.spi.json.JacksonJsonProvider;
 import com.jayway.jsonpath.spi.mapper.JacksonMappingProvider;
 
@@ -106,6 +108,48 @@ public class JsonPathSupport
 		}
 
 		return data;
+	}
+
+	/**
+	 * 判断JSON路径是否存在且值非{@code null}。
+	 * 
+	 * @param data
+	 *            允许{@code null}
+	 * @param jsonPath
+	 *            允许{@code null}，支持省略{@code '$'}的简化模式
+	 * @return 路径存在且值非{@code null}时返回{@code true}，路径非法或不存在时返回{@code false}
+	 */
+	public boolean hasPath(Object data, String jsonPath)
+	{
+		if (data == null || StringUtil.isEmpty(jsonPath))
+			return false;
+
+		String stdDataJsonPath = jsonPath.trim();
+
+		if (StringUtil.isEmpty(stdDataJsonPath))
+			return false;
+
+		if (!stdDataJsonPath.startsWith("$"))
+		{
+			if (stdDataJsonPath.startsWith("["))
+				stdDataJsonPath = "$" + stdDataJsonPath;
+			else
+				stdDataJsonPath = "$." + stdDataJsonPath;
+		}
+
+		try
+		{
+			Object value = JsonPath.compile(stdDataJsonPath).read(data, getConfiguration());
+			return (value != null);
+		}
+		catch (PathNotFoundException e)
+		{
+			return false;
+		}
+		catch (InvalidPathException e)
+		{
+			return false;
+		}
 	}
 
 	protected boolean isNullIntermediatePath(Object data, String jsonPath)
