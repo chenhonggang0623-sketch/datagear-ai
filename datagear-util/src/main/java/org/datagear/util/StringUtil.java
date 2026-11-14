@@ -67,6 +67,17 @@ public class StringUtil
 	}
 
 	/**
+	 * 字符串是否不为{@code null}、空格串。
+	 * 
+	 * @param s
+	 * @return
+	 */
+	public static boolean isNotBlank(String s)
+	{
+		return !isBlank(s);
+	}
+
+	/**
 	 * 字符串是否为{@code null}、空。
 	 * 
 	 * @param s
