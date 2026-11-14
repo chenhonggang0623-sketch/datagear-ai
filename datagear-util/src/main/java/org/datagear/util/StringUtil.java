@@ -498,6 +498,41 @@ public class StringUtil
 	}
 
 	/**
+	 * 将文本数组以分隔符合并为一个字符串。
+	 * <p>
+	 * 如果{@code parts}为{@code null}、空数组，返回空串；数组中的{@code null}元素按空串处理；
+	 * 如果{@code separator}为{@code null}，按空串处理。
+	 * </p>
+	 * 
+	 * @param parts
+	 *            允许{@code null}
+	 * @param separator
+	 *            允许{@code null}
+	 * @return
+	 */
+	public static String join(String[] parts, String separator)
+	{
+		if (parts == null || parts.length == 0)
+			return "";
+
+		if (separator == null)
+			separator = "";
+
+		StringBuilder sb = new StringBuilder();
+
+		for (int i = 0; i < parts.length; i++)
+		{
+			if (i > 0)
+				sb.append(separator);
+
+			if (parts[i] != null)
+				sb.append(parts[i]);
+		}
+
+		return sb.toString();
+	}
+
+	/**
 	 * 将字符串第一个字符转为小写。
 	 * 
 	 * @param s
