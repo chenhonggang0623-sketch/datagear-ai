@@ -171,6 +171,35 @@ public class StringUtil
 	}
 
 	/**
+	 * 统计字符串中指定标记的非重叠出现次数。
+	 * <p>
+	 * 如果{@code source}、{@code token}为{@code null}，或者{@code token}为空串，返回{@code 0}。
+	 * </p>
+	 * 
+	 * @param source
+	 *            允许为{@code null}
+	 * @param token
+	 *            允许为{@code null}
+	 * @return
+	 */
+	public static int countMatches(String source, String token)
+	{
+		if (source == null || token == null || token.isEmpty())
+			return 0;
+
+		int count = 0;
+		int index = 0;
+
+		while ((index = source.indexOf(token, index)) >= 0)
+		{
+			count++;
+			index += token.length();
+		}
+
+		return count;
+	}
+
+	/**
 	 * 字符串是否为数字。
 	 * <p>
 	 * {@code null}、空串、非数字内容将返回{@code false}，纯数字（可带正负号）将返回{@code true}。
