@@ -388,6 +388,30 @@ public class StringUtil
 	}
 
 	/**
+	 * 重复字符串。
+	 * <p>
+	 * 如果{@code s}为{@code null}，或者{@code times}小于等于{@code 0}，返回空串。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许为{@code null}
+	 * @param times
+	 *            重复次数
+	 * @return
+	 */
+	public static String repeat(String s, int times)
+	{
+		if (s == null || times <= 0)
+			return "";
+
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < times; i++)
+			sb.append(s);
+
+		return sb.toString();
+	}
+
+	/**
 	 * 将文本数组以分隔符合并为一个字符串。
 	 * 
 	 * @param text
