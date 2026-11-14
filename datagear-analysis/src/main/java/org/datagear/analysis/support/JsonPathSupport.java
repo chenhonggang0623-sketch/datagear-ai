@@ -204,7 +204,6 @@ public class JsonPathSupport
 	 * 仅支持{@linkplain Boolean}，以及忽略大小写为{@code "true"}、{@code "false"}的字符串；
 	 * 数字、数组、对象及其他字符串均视为无法解析。
 	 * </p>
-	 * 读取JSON路径结果的浮点数值。
 	 * 
 	 * @param root
 	 *            允许{@code null}
@@ -215,7 +214,6 @@ public class JsonPathSupport
 	 * @return
 	 */
 	public boolean readBoolean(Object root, String path, boolean fallback)
-	public double readDouble(Object root, String path, double fallback)
 	{
 		if (root == null || StringUtil.isBlank(path))
 			return fallback;
@@ -243,6 +241,38 @@ public class JsonPathSupport
 
 			if ("false".equalsIgnoreCase(str))
 				return false;
+		}
+
+		return fallback;
+	}
+
+/**
+	 * 读取JSON路径结果的浮点数值。
+	 * 
+	 * @param root
+	 *            允许{@code null}
+	 * @param path
+	 *            允许{@code null}，支持省略{@code '$'}的简化模式
+	 * @param fallback
+	 *            路径缺失或无法解析时返回的默认值
+	 * @return
+	 */
+	public double readDouble(Object root, String path, double fallback)
+	{
+		if (root == null || StringUtil.isBlank(path))
+			return fallback;
+
+		Object value;
+
+		try
+		{
+			value = resolve(root, path);
+		}
+		catch (Throwable t)
+		{
+			return fallback;
+		}
+
 		if (value == null)
 			return fallback;
 
@@ -280,7 +310,6 @@ public class JsonPathSupport
 
 		return fallback;
 	}
-
 	/**
 	 * 判断JSON路径是否存在且值非{@code null}。
 	 * 
