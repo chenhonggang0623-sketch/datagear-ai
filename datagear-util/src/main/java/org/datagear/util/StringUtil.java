@@ -254,6 +254,46 @@ public class StringUtil
 	}
 
 	/**
+	 * 在字符串中查找指定标记的索引，忽略大小写，从{@code fromIndex}处开始查找。
+	 * <p>
+	 * 如果{@code s}、{@code token}为{@code null}，返回{@code -1}；如果{@code fromIndex}小于{@code 0}，
+	 * 则按{@code 0}处理。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许为{@code null}
+	 * @param token
+	 *            允许为{@code null}
+	 * @param fromIndex
+	 *            起始索引
+	 * @return 索引，{@code -1}表示未找到
+	 */
+	public static int indexOfIgnoreCase(String s, String token, int fromIndex)
+	{
+		if (s == null || token == null)
+			return -1;
+
+		if (fromIndex < 0)
+			fromIndex = 0;
+
+		int sLen = s.length();
+		int tokenLen = token.length();
+
+		if (tokenLen == 0)
+			return (fromIndex > sLen ? sLen : fromIndex);
+
+		int max = sLen - tokenLen;
+
+		for (int i = fromIndex; i <= max; i++)
+		{
+			if (s.regionMatches(true, i, token, 0, tokenLen))
+				return i;
+		}
+
+		return -1;
+	}
+
+	/**
 	 * 字符串是否为数字。
 	 * <p>
 	 * {@code null}、空串、非数字内容将返回{@code false}，纯数字（可带正负号）将返回{@code true}。
