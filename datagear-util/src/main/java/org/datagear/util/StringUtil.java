@@ -2137,4 +2137,34 @@ public class StringUtil
 
 		return sb.toString();
 	}
+
+	/**
+	 * 删除字符串两端所有出现在指定字符集中的字符。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}；如果{@code chars}为{@code null}或空串，返回{@code s}。
+	 * </p>
+	 * 
+	 * @param s
+	 * @param chars
+	 * @return
+	 */
+	public static String stripAll(String s, String chars)
+	{
+		if (s == null)
+			return null;
+
+		if (chars == null || chars.isEmpty())
+			return s;
+
+		int start = 0;
+		int end = s.length();
+
+		while (start < end && chars.indexOf(s.charAt(start)) >= 0)
+			start++;
+
+		while (end > start && chars.indexOf(s.charAt(end - 1)) >= 0)
+			end--;
+
+		return s.substring(start, end);
+	}
 }
