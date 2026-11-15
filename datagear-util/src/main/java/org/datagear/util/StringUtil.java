@@ -1977,4 +1977,27 @@ public class StringUtil
 
 		return false;
 	}
+
+/**
+	 * 去掉字符串末尾连续的指定字符。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}。
+	 * </p>
+	 * 
+	 * @param s
+	 * @param c
+	 * @return
+	 */
+	public static String stripEnd(String s, char c)
+	{
+		if (s == null)
+			return null;
+
+		int len = s.length();
+
+		while (len > 0 && s.charAt(len - 1) == c)
+			len--;
+
+		return s.substring(0, len);
+	}
 }
