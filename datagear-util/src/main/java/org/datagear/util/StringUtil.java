@@ -1936,7 +1936,7 @@ public class StringUtil
 		return sb.toString();
 	}
 
-/**
+	/**
 	 * 按逗号拆分字符串。
 	 * <p>
 	 * 按{@code ','}切分并去掉每段首尾空白，跳过空段。如果{@code s}为{@code null}或空白字符串，返回空列表。
@@ -1951,5 +1951,30 @@ public class StringUtil
 			return Collections.emptyList();
 
 		return splitOfList(s, ",", true);
+	}
+
+	/**
+	 * 判断字符串是否与指定标记数组中的任一元素相等。
+	 * <p>
+	 * 如果{@code s}为{@code null}，或者{@code tokens}为{@code null}、空数组，返回{@code false}；
+	 * 否则在遇到首个与{@code s}相等的非{@code null}元素时返回{@code true}，均未命中则返回{@code false}。
+	 * </p>
+	 * 
+	 * @param s
+	 * @param tokens
+	 * @return
+	 */
+	public static boolean containsAny(String s, String[] tokens)
+	{
+		if (s == null || tokens == null || tokens.length == 0)
+			return false;
+
+		for (String token : tokens)
+		{
+			if (token != null && token.equals(s))
+				return true;
+		}
+
+		return false;
 	}
 }
