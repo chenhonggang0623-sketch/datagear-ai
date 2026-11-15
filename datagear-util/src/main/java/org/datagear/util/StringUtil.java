@@ -1669,6 +1669,42 @@ public class StringUtil
 	}
 
 	/**
+	 * 从左侧截断字符串，保留末尾部分并在前面添加{@code "..."}。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}；如果{@code s}的长度不大于{@code max}，
+	 * 则原样返回；否则保留末尾字符并在前面添加{@code "..."}，且总长度不超过{@code max}。
+	 * </p>
+	 * <p>
+	 * 当{@code max}不大于{@code 3}且大于{@code 0}时，直接保留末尾{@code max}个字符，不添加{@code "..."}；
+	 * 当{@code max}不大于{@code 0}时，返回空串。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许{@code null}
+	 * @param max
+	 *            最大长度
+	 * @return
+	 */
+	public static String truncateLeft(String s, int max)
+	{
+		if (s == null)
+			return null;
+
+		int len = s.length();
+
+		if (len <= max)
+			return s;
+
+		if (max <= 0)
+			return "";
+
+		if (max <= 3)
+			return s.substring(len - max);
+
+		return "..." + s.substring(len - (max - 3));
+	}
+
+	/**
 	 * 截断字符串。
 	 * 
 	 * @param s
@@ -1786,6 +1822,45 @@ public class StringUtil
 			return s;
 
 		return s.substring(0, s.length() - suffix.length());
+	}
+
+	/**
+	 * 交换字符串中的大小写字符。
+	 * <p>
+	 * 大写字符转换为小写，小写字符转换为大写，其他字符保持不变。
+	 * </p>
+	 * <p>
+	 * 如果{@code str}为{@code null}，返回{@code null}。
+	 * </p>
+	 * 
+	 * @param str
+	 * @return
+	 */
+	public static String swapCase(String str)
+	{
+		if (str == null)
+			return null;
+
+		int len = str.length();
+
+		if (len == 0)
+			return str;
+
+		StringBuilder sb = new StringBuilder(len);
+
+		for (int i = 0; i < len; i = str.offsetByCodePoints(i, 1))
+		{
+			int c = str.codePointAt(i);
+
+			if (Character.isUpperCase(c))
+				sb.appendCodePoint(Character.toLowerCase(c));
+			else if (Character.isLowerCase(c))
+				sb.appendCodePoint(Character.toUpperCase(c));
+			else
+				sb.appendCodePoint(c);
+		}
+
+		return sb.toString();
 	}
 
 	/**
