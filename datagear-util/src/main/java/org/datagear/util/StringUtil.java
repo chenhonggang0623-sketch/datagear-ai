@@ -1646,4 +1646,29 @@ public class StringUtil
 
 		return s.substring(0, s.length() - suffix.length());
 	}
+
+	/**
+	 * 包裹字符串。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}；如果{@code prefix}、{@code suffix}为{@code null}，按空串处理。
+	 * </p>
+	 * 
+	 * @param s
+	 * @param prefix
+	 * @param suffix
+	 * @return
+	 */
+	public static String wrap(String s, String prefix, String suffix)
+	{
+		if (s == null)
+			return null;
+
+		if (prefix == null)
+			prefix = "";
+
+		if (suffix == null)
+			suffix = "";
+
+		return prefix + s + suffix;
+	}
 }
