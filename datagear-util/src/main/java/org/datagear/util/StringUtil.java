@@ -659,6 +659,35 @@ public class StringUtil
 	}
 
 	/**
+	 * 返回两个字符串的公共前缀。
+	 * <p>
+	 * 如果任一参数为{@code null}，返回空串。比较时区分大小写。
+	 * </p>
+	 * 
+	 * @param a
+	 *            允许为{@code null}
+	 * @param b
+	 *            允许为{@code null}
+	 * @return 公共前缀，可能为空串
+	 */
+	public static String commonPrefix(String a, String b)
+	{
+		if (a == null || b == null)
+			return "";
+
+		int len = Math.min(a.length(), b.length());
+		int i = 0;
+
+		for (; i < len; i++)
+		{
+			if (a.charAt(i) != b.charAt(i))
+				break;
+		}
+
+		return a.substring(0, i);
+	}
+
+	/**
 	 * 字符串是否为回文。
 	 * <p>
 	 * 判断时忽略大小写与非字母数字字符；{@code null}、空串，以及不含任何字母数字字符的字符串，都返回{@code false}。
