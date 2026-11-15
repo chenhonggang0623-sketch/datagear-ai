@@ -1825,6 +1825,45 @@ public class StringUtil
 	}
 
 	/**
+	 * 交换字符串中的大小写字符。
+	 * <p>
+	 * 大写字符转换为小写，小写字符转换为大写，其他字符保持不变。
+	 * </p>
+	 * <p>
+	 * 如果{@code str}为{@code null}，返回{@code null}。
+	 * </p>
+	 * 
+	 * @param str
+	 * @return
+	 */
+	public static String swapCase(String str)
+	{
+		if (str == null)
+			return null;
+
+		int len = str.length();
+
+		if (len == 0)
+			return str;
+
+		StringBuilder sb = new StringBuilder(len);
+
+		for (int i = 0; i < len; i = str.offsetByCodePoints(i, 1))
+		{
+			int c = str.codePointAt(i);
+
+			if (Character.isUpperCase(c))
+				sb.appendCodePoint(Character.toLowerCase(c));
+			else if (Character.isLowerCase(c))
+				sb.appendCodePoint(Character.toUpperCase(c));
+			else
+				sb.appendCodePoint(c);
+		}
+
+		return sb.toString();
+	}
+
+	/**
 	 * 包裹字符串。
 	 * <p>
 	 * 如果{@code s}为{@code null}，返回{@code null}；如果{@code prefix}、{@code suffix}为{@code null}，按空串处理。
