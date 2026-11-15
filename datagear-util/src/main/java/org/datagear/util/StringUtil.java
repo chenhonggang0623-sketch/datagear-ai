@@ -1434,6 +1434,29 @@ public class StringUtil
 	}
 
 	/**
+	 * 移除字符串前缀。
+	 * <p>
+	 * 如果{@code s}、{@code prefix}为{@code null}，返回{@code s}；如果{@code s}不以{@code prefix}开头，原样返回{@code s}。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许{@code null}
+	 * @param prefix
+	 *            允许{@code null}
+	 * @return
+	 */
+	public static String removePrefix(String s, String prefix)
+	{
+		if (s == null || prefix == null)
+			return s;
+
+		if (s.startsWith(prefix))
+			return s.substring(prefix.length());
+
+		return s;
+	}
+
+	/**
 	 * 将字符串转换为驼峰命名。
 	 * <p>
 	 * 以{@code '_'}、{@code '-'}、空格作为分隔符分词，首词小写、后续词首字母大写。
