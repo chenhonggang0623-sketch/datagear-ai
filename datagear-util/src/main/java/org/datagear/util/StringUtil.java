@@ -634,6 +634,55 @@ public class StringUtil
 	}
 
 	/**
+	 * 字符串是否为回文。
+	 * <p>
+	 * 判断时忽略大小写与非字母数字字符；{@code null}、空串，以及不含任何字母数字字符的字符串，都返回{@code false}。
+	 * </p>
+	 *
+	 * @param s
+	 *            允许为{@code null}
+	 * @return
+	 */
+	public static boolean isPalindrome(String s)
+	{
+		if (isEmpty(s))
+			return false;
+
+		int start = 0;
+		int end = s.length() - 1;
+		int letterOrDigitCount = 0;
+
+		while (start <= end)
+		{
+			char c1 = s.charAt(start);
+
+			if (!Character.isLetterOrDigit(c1))
+			{
+				start++;
+				continue;
+			}
+
+			char c2 = s.charAt(end);
+
+			if (!Character.isLetterOrDigit(c2))
+			{
+				end--;
+				continue;
+			}
+
+			letterOrDigitCount++;
+
+			if (Character.toLowerCase(c1) != Character.toLowerCase(c2))
+				return false;
+
+			start++;
+			end--;
+		}
+
+		return letterOrDigitCount > 0;
+	}
+
+	/**
 	 * 转义HTML字符串。
 	 * 
 	 * @param s
