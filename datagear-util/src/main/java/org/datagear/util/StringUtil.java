@@ -1503,4 +1503,26 @@ public class StringUtil
 
 		return first ? "" : sb.toString();
 	}
+
+	/**
+	 * 移除字符串尾部指定后缀。
+	 * <p>
+	 * 如果{@code s}为{@code null}，或者{@code suffix}为{@code null}，或者{@code s}不以{@code suffix}结尾，
+	 * 则返回原字符串{@code s}。
+	 * </p>
+	 * 
+	 * @param s
+	 * @param suffix
+	 * @return
+	 */
+	public static String removeSuffix(String s, String suffix)
+	{
+		if (s == null || suffix == null)
+			return s;
+
+		if (!s.endsWith(suffix))
+			return s;
+
+		return s.substring(0, s.length() - suffix.length());
+	}
 }
