@@ -79,6 +79,29 @@ public class StringUtil
 	}
 
 	/**
+	 * 字符串数组是否全部为{@code null}、空格串。
+	 * <p>
+	 * 数组为{@code null}、空，或者所有元素为{@code null}、空格串时返回{@code true}；否则返回{@code false}。
+	 * </p>
+	 * 
+	 * @param values
+	 * @return
+	 */
+	public static boolean isAllBlank(String... values)
+	{
+		if (values == null || values.length == 0)
+			return true;
+
+		for (String value : values)
+		{
+			if (!isBlank(value))
+				return false;
+		}
+
+		return true;
+	}
+
+	/**
 	 * 删除字符串中的所有空白字符。
 	 * <p>
 	 * 如果{@code s}为{@code null}，返回{@code null}。
