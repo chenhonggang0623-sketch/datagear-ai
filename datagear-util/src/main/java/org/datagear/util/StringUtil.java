@@ -275,6 +275,33 @@ public class StringUtil
 	}
 
 	/**
+	 * 统计字符串中指定字符的出现次数。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code 0}。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许为{@code null}
+	 * @param c
+	 * @return
+	 */
+	public static int countChar(String s, char c)
+	{
+		if (s == null)
+			return 0;
+
+		int count = 0;
+
+		for (int i = 0; i < s.length(); i++)
+		{
+			if (s.charAt(i) == c)
+				count++;
+		}
+
+		return count;
+	}
+
+	/**
 	 * 判断字符串是否包含指定标记，忽略大小写。
 	 * <p>
 	 * 如果{@code s}、{@code token}为{@code null}，返回{@code false}。
@@ -1758,5 +1785,70 @@ public class StringUtil
 			suffix = "";
 
 		return prefix + s + suffix;
+	}
+
+	/**
+	 * 将驼峰命名字符串转换为下划线小写格式。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}；如果{@code s}为空串，返回空串。
+	 * </p>
+	 * 
+	 * @param s
+	 * @return
+	 */
+	public static String toSnakeCase(String s)
+	{
+		if (s == null)
+			return null;
+
+		if (s.isEmpty())
+			return s;
+
+		StringBuilder sb = new StringBuilder(s.length() + 4);
+
+		for (int i = 0; i < s.length(); i++)
+		{
+			char c = s.charAt(i);
+
+			if (Character.isUpperCase(c))
+			{
+				if (i > 0)
+				{
+					char prev = s.charAt(i - 1);
+
+					if (Character.isLowerCase(prev) || Character.isDigit(prev)
+							|| (Character.isUpperCase(prev) && i + 1 < s.length()
+									&& Character.isLowerCase(s.charAt(i + 1))))
+					{
+						sb.append('_');
+					}
+				}
+
+				sb.append(Character.toLowerCase(c));
+			}
+			else
+			{
+				sb.append(c);
+			}
+		}
+
+		return sb.toString();
+	}
+
+/**
+	 * 按逗号拆分字符串。
+	 * <p>
+	 * 按{@code ','}切分并去掉每段首尾空白，跳过空段。如果{@code s}为{@code null}或空白字符串，返回空列表。
+	 * </p>
+	 * 
+	 * @param s
+	 * @return
+	 */
+	public static List<String> splitByComma(String s)
+	{
+		if (isBlank(s))
+			return Collections.emptyList();
+
+		return splitOfList(s, ",", true);
 	}
 }
