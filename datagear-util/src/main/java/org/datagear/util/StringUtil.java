@@ -1936,7 +1936,7 @@ public class StringUtil
 		return sb.toString();
 	}
 
-/**
+	/**
 	 * 按逗号拆分字符串。
 	 * <p>
 	 * 按{@code ','}切分并去掉每段首尾空白，跳过空段。如果{@code s}为{@code null}或空白字符串，返回空列表。
@@ -1951,5 +1951,28 @@ public class StringUtil
 			return Collections.emptyList();
 
 		return splitOfList(s, ",", true);
+	}
+
+	/**
+	 * 去掉字符串末尾连续的指定字符。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}。
+	 * </p>
+	 * 
+	 * @param s
+	 * @param c
+	 * @return
+	 */
+	public static String stripEnd(String s, char c)
+	{
+		if (s == null)
+			return null;
+
+		int len = s.length();
+
+		while (len > 0 && s.charAt(len - 1) == c)
+			len--;
+
+		return s.substring(0, len);
 	}
 }
