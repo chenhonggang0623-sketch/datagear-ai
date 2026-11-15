@@ -2266,4 +2266,37 @@ public class StringUtil
 
 		return s.substring(start, end);
 	}
+
+/**
+	 * 字符串是否全部为小写字母。
+	 * <p>
+	 * {@code null}、空串将返回{@code false}，全部字母为小写返回{@code true}。
+	 * </p>
+	 * 
+	 * @param s
+	 * @return
+	 */
+	public static boolean isLowerCase(String s)
+	{
+		if (isEmpty(s))
+			return false;
+
+		boolean hasLetter = false;
+		int len = s.length();
+
+		for (int i = 0; i < len; i++)
+		{
+			char c = s.charAt(i);
+
+			if (Character.isLetter(c))
+			{
+				if (!Character.isLowerCase(c))
+					return false;
+
+				hasLetter = true;
+			}
+		}
+
+		return hasLetter;
+	}
 }
