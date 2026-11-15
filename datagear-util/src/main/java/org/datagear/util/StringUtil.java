@@ -1432,4 +1432,52 @@ public class StringUtil
 
 		return s;
 	}
+
+	/**
+	 * 将字符串转换为驼峰命名。
+	 * <p>
+	 * 以{@code '_'}、{@code '-'}、空格作为分隔符分词，首词小写、后续词首字母大写。
+	 * </p>
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}；如果{@code s}为空串，返回空串。
+	 * </p>
+	 * 
+	 * @param s
+	 * @return
+	 */
+	public static String toCamelCase(String s)
+	{
+		if (s == null)
+			return null;
+
+		if (s.isEmpty())
+			return s;
+
+		StringTokenizer st = new StringTokenizer(s, "_- ");
+		StringBuilder sb = new StringBuilder(s.length());
+		boolean first = true;
+
+		while (st.hasMoreTokens())
+		{
+			String token = st.nextToken();
+
+			if (token.isEmpty())
+				continue;
+
+			if (first)
+			{
+				sb.append(token.toLowerCase());
+				first = false;
+			}
+			else
+			{
+				sb.append(Character.toUpperCase(token.charAt(0)));
+
+				if (token.length() > 1)
+					sb.append(token.substring(1).toLowerCase());
+			}
+		}
+
+		return first ? "" : sb.toString();
+	}
 }
