@@ -135,6 +135,32 @@ public class StringUtil
 	}
 
 	/**
+	 * 字符串是否包含空白字符。
+	 * <p>
+	 * 如果{@code s}为{@code null}、空串，返回{@code false}；否则，只要包含任意空白字符即返回{@code true}。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许{@code null}
+	 * @return
+	 */
+	public static boolean containsWhitespace(String s)
+	{
+		if (s == null || s.isEmpty())
+			return false;
+
+		int len = s.length();
+
+		for (int i = 0; i < len; i++)
+		{
+			if (Character.isWhitespace(s.charAt(i)))
+				return true;
+		}
+
+		return false;
+	}
+
+	/**
 	 * 字符串是否为{@code null}、空。
 	 * 
 	 * @param s
