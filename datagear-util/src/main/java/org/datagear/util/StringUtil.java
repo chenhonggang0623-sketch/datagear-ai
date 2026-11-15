@@ -755,6 +755,71 @@ public class StringUtil
 	}
 
 	/**
+	 * 转义JSON字符串。
+	 * <p>
+	 * 转义双引号、反斜杠与控制字符（{@code \n}、{@code \t}、{@code \r}）。
+	 * </p>
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}。
+	 * </p>
+	 * 
+	 * @param s
+	 * @return
+	 */
+	public static String escapeJson(String s)
+	{
+		if (s == null)
+			return null;
+
+		int len = s.length();
+
+		if (len == 0)
+			return s;
+
+		StringBuilder sb = new StringBuilder(len);
+
+		for (int i = 0; i < len; i++)
+		{
+			char c = s.charAt(i);
+
+			switch (c)
+			{
+				case '"':
+				{
+					sb.append("\\\"");
+					break;
+				}
+				case '\\':
+				{
+					sb.append("\\\\");
+					break;
+				}
+				case '\n':
+				{
+					sb.append("\\n");
+					break;
+				}
+				case '\t':
+				{
+					sb.append("\\t");
+					break;
+				}
+				case '\r':
+				{
+					sb.append("\\r");
+					break;
+				}
+				default:
+				{
+					sb.append(c);
+				}
+			}
+		}
+
+		return sb.toString();
+	}
+
+	/**
 	 * 转义HTML字符串。
 	 * 
 	 * @param s
