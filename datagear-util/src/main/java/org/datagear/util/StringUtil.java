@@ -1759,4 +1759,52 @@ public class StringUtil
 
 		return prefix + s + suffix;
 	}
+
+	/**
+	 * 将驼峰命名字符串转换为下划线小写格式。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}；如果{@code s}为空串，返回空串。
+	 * </p>
+	 * 
+	 * @param s
+	 * @return
+	 */
+	public static String toSnakeCase(String s)
+	{
+		if (s == null)
+			return null;
+
+		if (s.isEmpty())
+			return s;
+
+		StringBuilder sb = new StringBuilder(s.length() + 4);
+
+		for (int i = 0; i < s.length(); i++)
+		{
+			char c = s.charAt(i);
+
+			if (Character.isUpperCase(c))
+			{
+				if (i > 0)
+				{
+					char prev = s.charAt(i - 1);
+
+					if (Character.isLowerCase(prev) || Character.isDigit(prev)
+							|| (Character.isUpperCase(prev) && i + 1 < s.length()
+									&& Character.isLowerCase(s.charAt(i + 1))))
+					{
+						sb.append('_');
+					}
+				}
+
+				sb.append(Character.toLowerCase(c));
+			}
+			else
+			{
+				sb.append(c);
+			}
+		}
+
+		return sb.toString();
+	}
 }
