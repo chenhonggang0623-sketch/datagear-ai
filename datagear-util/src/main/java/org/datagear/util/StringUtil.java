@@ -205,6 +205,24 @@ public class StringUtil
 	}
 
 	/**
+	 * 统计字符串中的单词数。
+	 * <p>
+	 * 按空白字符分词统计，{@code s}为{@code null}或全空白时返回{@code 0}。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许为{@code null}
+	 * @return
+	 */
+	public static int countWords(String s)
+	{
+		if (isBlank(s))
+			return 0;
+
+		return new StringTokenizer(s).countTokens();
+	}
+
+	/**
 	 * 统计字符串中指定标记的非重叠出现次数。
 	 * <p>
 	 * 如果{@code source}、{@code token}为{@code null}，或者{@code token}为空串，返回{@code 0}。
