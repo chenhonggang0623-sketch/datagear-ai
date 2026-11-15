@@ -1791,9 +1791,6 @@ public class StringUtil
 	 * 将驼峰命名字符串转换为下划线小写格式。
 	 * <p>
 	 * 如果{@code s}为{@code null}，返回{@code null}；如果{@code s}为空串，返回空串。
-	 * 按逗号拆分字符串。
-	 * <p>
-	 * 按{@code ','}切分并去掉每段首尾空白，跳过空段。如果{@code s}为{@code null}或空白字符串，返回空列表。
 	 * </p>
 	 * 
 	 * @param s
@@ -1836,6 +1833,17 @@ public class StringUtil
 		}
 
 		return sb.toString();
+	}
+
+/**
+	 * 按逗号拆分字符串。
+	 * <p>
+	 * 按{@code ','}切分并去掉每段首尾空白，跳过空段。如果{@code s}为{@code null}或空白字符串，返回空列表。
+	 * </p>
+	 * 
+	 * @param s
+	 * @return
+	 */
 	public static List<String> splitByComma(String s)
 	{
 		if (isBlank(s))
