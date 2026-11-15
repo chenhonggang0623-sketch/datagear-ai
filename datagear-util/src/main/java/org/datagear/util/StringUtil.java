@@ -2072,4 +2072,69 @@ public class StringUtil
 
 		return s.substring(0, len);
 	}
+
+	/**
+	 * 转义正则表达式字符串。
+	 * <p>
+	 * 转义正则元字符 {@code . \ + * ? [ ^ ] $ ( ) { } = ! < > | : -}。
+	 * </p>
+	 * <p>
+	 * 如果{@code str}为{@code null}，返回{@code null}。
+	 * </p>
+	 * 
+	 * @param str
+	 * @return
+	 */
+	public static String escapeRegex(String str)
+	{
+		if (str == null)
+			return null;
+
+		int len = str.length();
+
+		if (len == 0)
+			return str;
+
+		StringBuilder sb = new StringBuilder(len);
+
+		for (int i = 0; i < len; i++)
+		{
+			char c = str.charAt(i);
+
+			switch (c)
+			{
+				case '.':
+				case '\\':
+				case '+':
+				case '*':
+				case '?':
+				case '[':
+				case '^':
+				case ']':
+				case '$':
+				case '(':
+				case ')':
+				case '{':
+				case '}':
+				case '=':
+				case '!':
+				case '<':
+				case '>':
+				case '|':
+				case ':':
+				case '-':
+				{
+					sb.append('\\');
+					sb.append(c);
+					break;
+				}
+				default:
+				{
+					sb.append(c);
+				}
+			}
+		}
+
+		return sb.toString();
+	}
 }
