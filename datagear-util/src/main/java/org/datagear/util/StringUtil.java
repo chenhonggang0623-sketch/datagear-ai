@@ -2074,6 +2074,37 @@ public class StringUtil
 	}
 
 	/**
+	 * 返回第一对{@code open}/{@code close}之间的内容。
+	 * <p>
+	 * 如果{@code s}、{@code open}、{@code close}任一为{@code null}，返回{@code null}；
+	 * 如果未找到匹配的{@code open}，或者在其后未找到{@code close}，返回{@code null}。
+	 * </p>
+	 * 
+	 * @param s
+	 * @param open
+	 * @param close
+	 * @return
+	 */
+	public static String between(String s, String open, String close)
+	{
+		if (s == null || open == null || close == null)
+			return null;
+
+		int openIdx = s.indexOf(open);
+
+		if (openIdx < 0)
+			return null;
+
+		int start = openIdx + open.length();
+		int closeIdx = s.indexOf(close, start);
+
+		if (closeIdx < 0)
+			return null;
+
+		return s.substring(start, closeIdx);
+	}
+
+	/**
 	 * 转义正则表达式字符串。
 	 * <p>
 	 * 转义正则元字符 {@code . \ + * ? [ ^ ] $ ( ) { } = ! < > | : -}。
