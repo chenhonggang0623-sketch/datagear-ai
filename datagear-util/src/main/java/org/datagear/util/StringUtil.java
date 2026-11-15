@@ -1669,6 +1669,42 @@ public class StringUtil
 	}
 
 	/**
+	 * 从左侧截断字符串，保留末尾部分并在前面添加{@code "..."}。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}；如果{@code s}的长度不大于{@code max}，
+	 * 则原样返回；否则保留末尾字符并在前面添加{@code "..."}，且总长度不超过{@code max}。
+	 * </p>
+	 * <p>
+	 * 当{@code max}不大于{@code 3}且大于{@code 0}时，直接保留末尾{@code max}个字符，不添加{@code "..."}；
+	 * 当{@code max}不大于{@code 0}时，返回空串。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许{@code null}
+	 * @param max
+	 *            最大长度
+	 * @return
+	 */
+	public static String truncateLeft(String s, int max)
+	{
+		if (s == null)
+			return null;
+
+		int len = s.length();
+
+		if (len <= max)
+			return s;
+
+		if (max <= 0)
+			return "";
+
+		if (max <= 3)
+			return s.substring(len - max);
+
+		return "..." + s.substring(len - (max - 3));
+	}
+
+	/**
 	 * 截断字符串。
 	 * 
 	 * @param s
