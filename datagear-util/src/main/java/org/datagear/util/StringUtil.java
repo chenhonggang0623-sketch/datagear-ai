@@ -1759,4 +1759,21 @@ public class StringUtil
 
 		return prefix + s + suffix;
 	}
+
+	/**
+	 * 按逗号拆分字符串。
+	 * <p>
+	 * 按{@code ','}切分并去掉每段首尾空白，跳过空段。如果{@code s}为{@code null}或空白字符串，返回空列表。
+	 * </p>
+	 * 
+	 * @param s
+	 * @return
+	 */
+	public static List<String> splitByComma(String s)
+	{
+		if (isBlank(s))
+			return Collections.emptyList();
+
+		return splitOfList(s, ",", true);
+	}
 }
