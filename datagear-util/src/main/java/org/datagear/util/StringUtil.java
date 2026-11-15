@@ -647,6 +647,42 @@ public class StringUtil
 	}
 
 	/**
+	 * 重复字符串并以指定分隔符连接。
+	 * <p>
+	 * 如果{@code s}为{@code null}，或者{@code times}小于等于{@code 0}，返回空串；
+	 * 如果{@code sep}为{@code null}，按空串处理。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许为{@code null}
+	 * @param times
+	 *            重复次数
+	 * @param sep
+	 *            分隔符，允许为{@code null}
+	 * @return
+	 */
+	public static String repeatWithSeparator(String s, int times, String sep)
+	{
+		if (s == null || times <= 0)
+			return "";
+
+		if (sep == null)
+			sep = "";
+
+		StringBuilder sb = new StringBuilder();
+
+		for (int i = 0; i < times; i++)
+		{
+			if (i > 0)
+				sb.append(sep);
+
+			sb.append(s);
+		}
+
+		return sb.toString();
+	}
+
+	/**
 	 * 将文本数组以分隔符合并为一个字符串。
 	 * 
 	 * @param text
