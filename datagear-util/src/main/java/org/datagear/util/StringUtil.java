@@ -246,6 +246,33 @@ public class StringUtil
 	}
 
 	/**
+	 * 统计字符串中指定字符的出现次数。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code 0}。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许为{@code null}
+	 * @param c
+	 * @return
+	 */
+	public static int countChar(String s, char c)
+	{
+		if (s == null)
+			return 0;
+
+		int count = 0;
+
+		for (int i = 0; i < s.length(); i++)
+		{
+			if (s.charAt(i) == c)
+				count++;
+		}
+
+		return count;
+	}
+
+	/**
 	 * 统计字符串中指定标记的非重叠出现次数。
 	 * <p>
 	 * 如果{@code source}、{@code token}为{@code null}，或者{@code token}为空串，返回{@code 0}。
