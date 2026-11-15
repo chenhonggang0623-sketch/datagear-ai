@@ -102,6 +102,29 @@ public class StringUtil
 	}
 
 	/**
+	 * 返回第一个非{@code null}且非空格串的值。
+	 * <p>
+	 * 如果{@code values}为{@code null}、空，或者所有元素均为{@code null}、空格串，则返回{@code null}。
+	 * </p>
+	 * 
+	 * @param values
+	 * @return
+	 */
+	public static String firstNonBlank(String... values)
+	{
+		if (values == null || values.length == 0)
+			return null;
+
+		for (String value : values)
+		{
+			if (!isBlank(value))
+				return value;
+		}
+
+		return null;
+	}
+
+	/**
 	 * 删除字符串中的所有空白字符。
 	 * <p>
 	 * 如果{@code s}为{@code null}，返回{@code null}。
