@@ -448,6 +448,48 @@ public class JsonPathSupport
 		return (value == null ? null : String.valueOf(value));
 	}
 
+	/**
+	 * 读取JSON路径的列表结果。
+	 * 
+	 * @param root
+	 *            允许{@code null}
+	 * @param path
+	 *            允许{@code null}，支持省略{@code '$'}的简化模式
+	 * @return 路径缺失、值为{@code null}或不是数组时返回空列表，否则返回{@linkplain List}
+	 */
+	public List<Object> readList(Object root, String path)
+	{
+		if (root == null || StringUtil.isBlank(path))
+			return Collections.emptyList();
+
+		Object value;
+
+		try
+		{
+			value = resolve(root, path);
+		}
+		catch (Throwable t)
+		{
+			return Collections.emptyList();
+		}
+
+		if (value == null)
+			return Collections.emptyList();
+
+		if (value instanceof List<?>)
+		{
+			List<?> list = (List<?>) value;
+			List<Object> re = new ArrayList<Object>(list.size());
+
+			for (Object ele : list)
+				re.add(ele);
+
+			return re;
+		}
+
+		return Collections.emptyList();
+	}
+
 	protected boolean isPathNotFoundException(Throwable t)
 	{
 		while (t != null)
