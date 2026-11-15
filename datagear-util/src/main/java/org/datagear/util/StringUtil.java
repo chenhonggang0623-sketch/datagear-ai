@@ -645,6 +645,55 @@ public class StringUtil
 	}
 
 	/**
+	 * 规范化空白字符。
+	 * <p>
+	 * 把连续空白折叠为单个空格并去掉首尾空白，如果{@code s}为{@code null}，返回{@code null}。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许{@code null}
+	 * @return
+	 */
+	public static String normalizeSpace(String s)
+	{
+		if (s == null)
+			return null;
+
+		int len = s.length();
+
+		if (len == 0)
+			return s;
+
+		StringBuilder sb = new StringBuilder(len);
+		boolean inWhitespace = false;
+		boolean hasContent = false;
+
+		for (int i = 0; i < len; i++)
+		{
+			char c = s.charAt(i);
+
+			if (Character.isWhitespace(c))
+			{
+				if (hasContent)
+					inWhitespace = true;
+			}
+			else
+			{
+				if (inWhitespace)
+				{
+					sb.append(' ');
+					inWhitespace = false;
+				}
+
+				sb.append(c);
+				hasContent = true;
+			}
+		}
+
+		return sb.toString();
+	}
+
+	/**
 	 * 反转字符串。
 	 * <p>
 	 * 如果{@code s}为{@code null}，返回{@code null}；处理时不会拆分代理对。
