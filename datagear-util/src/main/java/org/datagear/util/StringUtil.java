@@ -327,6 +327,31 @@ public class StringUtil
 	}
 
 	/**
+	 * 字符串是否全部为字母。
+	 * <p>
+	 * {@code null}、空串将返回{@code false}，全部为字母返回{@code true}，含其它字符返回{@code false}。
+	 * </p>
+	 * 
+	 * @param s
+	 * @return
+	 */
+	public static boolean isAlpha(String s)
+	{
+		if (isEmpty(s))
+			return false;
+
+		int len = s.length();
+
+		for (int i = 0; i < len; i++)
+		{
+			if (!Character.isLetter(s.charAt(i)))
+				return false;
+		}
+
+		return true;
+	}
+
+	/**
 	 * 简单拆分字符串，空片段将被忽略。
 	 * 
 	 * @param text
