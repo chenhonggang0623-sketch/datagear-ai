@@ -719,4 +719,46 @@ public class JsonPathSupport
 	{
 		return JsonSupport.getObjectMapperNonStardand();
 	}
+
+/**
+	 * 读取JSON路径结果的映射表。
+	 * <p>
+	 * 路径缺失、值为{@code null}或不是对象时返回空映射表。
+	 * </p>
+	 * 
+	 * @param root
+	 *            允许{@code null}
+	 * @param path
+	 *            允许{@code null}，支持省略{@code '$'}的简化模式
+	 * @return
+	 */
+	public Map<String, Object> readMap(Object root, String path)
+	{
+		if (root == null || StringUtil.isBlank(path))
+			return Collections.emptyMap();
+
+		Object value;
+
+		try
+		{
+			value = resolve(root, path);
+		}
+		catch (Throwable t)
+		{
+			return Collections.emptyMap();
+		}
+
+		if (!(value instanceof Map<?, ?>))
+			return Collections.emptyMap();
+
+		Map<?, ?> map = (Map<?, ?>) value;
+		Map<String, Object> re = new LinkedHashMap<>(map.size());
+
+		for (Map.Entry<?, ?> entry : map.entrySet())
+		{
+			re.put(String.valueOf(entry.getKey()), entry.getValue());
+		}
+
+		return re;
+	}
 }
