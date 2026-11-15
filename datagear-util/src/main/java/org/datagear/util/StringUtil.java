@@ -1714,6 +1714,50 @@ public class StringUtil
 	}
 
 	/**
+	 * 将驼峰命名转换为下划线小写形式。
+	 * <p>
+	 * 如果{@code s}为{@code null}，返回{@code null}；如果{@code s}为空串，返回空串。
+	 * </p>
+	 * 
+	 * @param s
+	 * @return
+	 */
+	public static String toSnakeCase(String s)
+	{
+		if (s == null)
+			return null;
+
+		if (s.isEmpty())
+			return s;
+
+		StringBuilder sb = new StringBuilder(s.length() + 8);
+		char[] cs = s.toCharArray();
+
+		for (int i = 0; i < cs.length; i++)
+		{
+			char c = cs[i];
+
+			if (Character.isUpperCase(c))
+			{
+				boolean prevIsLowerOrDigit = (i > 0 && (Character.isLowerCase(cs[i - 1]) || Character.isDigit(cs[i - 1])));
+				boolean nextIsLower = (i + 1 < cs.length && Character.isLowerCase(cs[i + 1]));
+				boolean prevIsUpper = (i > 0 && Character.isUpperCase(cs[i - 1]));
+
+				if (i > 0 && (prevIsLowerOrDigit || (prevIsUpper && nextIsLower)))
+					sb.append('_');
+
+				sb.append(Character.toLowerCase(c));
+			}
+			else
+			{
+				sb.append(c);
+			}
+		}
+
+		return sb.toString();
+	}
+
+	/**
 	 * 移除字符串尾部指定后缀。
 	 * <p>
 	 * 如果{@code s}为{@code null}，或者{@code suffix}为{@code null}，或者{@code s}不以{@code suffix}结尾，
