@@ -327,6 +327,31 @@ public class StringUtil
 	}
 
 	/**
+	 * 字符串是否全部为字母。
+	 * <p>
+	 * {@code null}、空串将返回{@code false}，全部为字母返回{@code true}，含其它字符返回{@code false}。
+	 * </p>
+	 * 
+	 * @param s
+	 * @return
+	 */
+	public static boolean isAlpha(String s)
+	{
+		if (isEmpty(s))
+			return false;
+
+		int len = s.length();
+
+		for (int i = 0; i < len; i++)
+		{
+			if (!Character.isLetter(s.charAt(i)))
+				return false;
+		}
+
+		return true;
+	}
+
+	/**
 	 * 简单拆分字符串，空片段将被忽略。
 	 * 
 	 * @param text
@@ -631,6 +656,35 @@ public class StringUtil
 		}
 
 		return sb.toString();
+	}
+
+	/**
+	 * 返回两个字符串的公共前缀。
+	 * <p>
+	 * 如果任一参数为{@code null}，返回空串。比较时区分大小写。
+	 * </p>
+	 * 
+	 * @param a
+	 *            允许为{@code null}
+	 * @param b
+	 *            允许为{@code null}
+	 * @return 公共前缀，可能为空串
+	 */
+	public static String commonPrefix(String a, String b)
+	{
+		if (a == null || b == null)
+			return "";
+
+		int len = Math.min(a.length(), b.length());
+		int i = 0;
+
+		for (; i < len; i++)
+		{
+			if (a.charAt(i) != b.charAt(i))
+				break;
+		}
+
+		return a.substring(0, i);
 	}
 
 	/**
@@ -1434,6 +1488,29 @@ public class StringUtil
 	}
 
 	/**
+	 * 移除字符串前缀。
+	 * <p>
+	 * 如果{@code s}、{@code prefix}为{@code null}，返回{@code s}；如果{@code s}不以{@code prefix}开头，原样返回{@code s}。
+	 * </p>
+	 * 
+	 * @param s
+	 *            允许{@code null}
+	 * @param prefix
+	 *            允许{@code null}
+	 * @return
+	 */
+	public static String removePrefix(String s, String prefix)
+	{
+		if (s == null || prefix == null)
+			return s;
+
+		if (s.startsWith(prefix))
+			return s.substring(prefix.length());
+
+		return s;
+	}
+
+	/**
 	 * 将字符串转换为驼峰命名。
 	 * <p>
 	 * 以{@code '_'}、{@code '-'}、空格作为分隔符分词，首词小写、后续词首字母大写。
@@ -1479,5 +1556,27 @@ public class StringUtil
 		}
 
 		return first ? "" : sb.toString();
+	}
+
+	/**
+	 * 移除字符串尾部指定后缀。
+	 * <p>
+	 * 如果{@code s}为{@code null}，或者{@code suffix}为{@code null}，或者{@code s}不以{@code suffix}结尾，
+	 * 则返回原字符串{@code s}。
+	 * </p>
+	 * 
+	 * @param s
+	 * @param suffix
+	 * @return
+	 */
+	public static String removeSuffix(String s, String suffix)
+	{
+		if (s == null || suffix == null)
+			return s;
+
+		if (!s.endsWith(suffix))
+			return s;
+
+		return s.substring(0, s.length() - suffix.length());
 	}
 }
