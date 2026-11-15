@@ -469,6 +469,38 @@ public class StringUtil
 	}
 
 	/**
+	 * 字符串是否全部为大写字母。
+	 * <p>
+	 * {@code null}、空串将返回{@code false}，全部字母为大写返回{@code true}。
+	 * </p>
+	 * 
+	 * @param s
+	 * @return
+	 */
+	public static boolean isUpperCase(String s)
+	{
+		if (isEmpty(s))
+			return false;
+
+		boolean hasLetter = false;
+
+		for (int i = 0; i < s.length(); i++)
+		{
+			char c = s.charAt(i);
+
+			if (Character.isLetter(c))
+			{
+				if (!Character.isUpperCase(c))
+					return false;
+
+				hasLetter = true;
+			}
+		}
+
+		return hasLetter;
+	}
+
+	/**
 	 * 简单拆分字符串，空片段将被忽略。
 	 * 
 	 * @param text
