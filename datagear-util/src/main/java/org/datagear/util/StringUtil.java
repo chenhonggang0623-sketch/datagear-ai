@@ -2001,7 +2001,56 @@ public class StringUtil
 		return false;
 	}
 
-/**
+	/**
+	 * 转义CSV字符串。
+	 * <p>
+	 * 如果{@code str}为{@code null}，返回{@code null}；如果包含逗号、双引号、换行符，则整体加双引号并把内部双引号翻倍。
+	 * </p>
+	 * 
+	 * @param str
+	 * @return
+	 */
+	public static String escapeCsv(String str)
+	{
+		if (str == null)
+			return null;
+
+		boolean needQuote = false;
+		int len = str.length();
+
+		for (int i = 0; i < len; i++)
+		{
+			char c = str.charAt(i);
+
+			if (c == ',' || c == '"' || c == '\n' || c == '\r')
+			{
+				needQuote = true;
+				break;
+			}
+		}
+
+		if (!needQuote)
+			return str;
+
+		StringBuilder sb = new StringBuilder(len + 2);
+		sb.append('"');
+
+		for (int i = 0; i < len; i++)
+		{
+			char c = str.charAt(i);
+
+			if (c == '"')
+				sb.append("\"\"");
+			else
+				sb.append(c);
+		}
+
+		sb.append('"');
+
+		return sb.toString();
+	}
+
+	/**
 	 * 去掉字符串末尾连续的指定字符。
 	 * <p>
 	 * 如果{@code s}为{@code null}，返回{@code null}。
