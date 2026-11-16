@@ -808,7 +808,16 @@ public class StringUtil
 		if (str == null || str.isEmpty())
 			return str;
 
-		return Character.toUpperCase(str.charAt(0)) + str.substring(1);
+		int first = str.codePointAt(0);
+		int upper = Character.toUpperCase(first);
+
+		if (upper == first)
+			return str;
+
+		StringBuilder sb = new StringBuilder(str.length());
+		sb.appendCodePoint(upper);
+		sb.append(str, Character.charCount(first), str.length());
+		return sb.toString();
 	}
 
 	/**
