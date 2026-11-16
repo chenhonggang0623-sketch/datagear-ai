@@ -799,6 +799,9 @@ public class StringUtil
 	 * <p>
 	 * 如果{@code str}为{@code null}、空串，则原样返回。
 	 * </p>
+	 * <p>
+	 * 首字符按{@code char}处理，与区域设置无关；不拆分代理对，首字符为补充平面字符时保持不变。
+	 * </p>
 	 * 
 	 * @param str
 	 * @return
