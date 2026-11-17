@@ -311,13 +311,24 @@ public class StringUtil
 		if (source == null || token == null || token.isEmpty())
 			return 0;
 
+		int sourceLen = source.length();
+		int tokenLen = token.length();
+		int maxIndex = sourceLen - tokenLen;
 		int count = 0;
 		int index = 0;
 
-		while ((index = source.indexOf(token, index)) >= 0)
+		while (index <= maxIndex)
 		{
-			count++;
-			index += token.length();
+			if (source.regionMatches(index, token, 0, tokenLen))
+			{
+				count++;
+				// 非重叠匹配，跳过已匹配的部分
+				index += tokenLen;
+			}
+			else
+			{
+				index++;
+			}
 		}
 
 		return count;
