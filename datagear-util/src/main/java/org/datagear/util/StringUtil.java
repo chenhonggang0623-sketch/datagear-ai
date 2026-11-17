@@ -415,6 +415,9 @@ public class StringUtil
 	 * <p>
 	 * {@code null}、空串、非数字内容将返回{@code false}，纯数字（可带正负号）将返回{@code true}。
 	 * </p>
+	 * <p>
+	 * 仅支持{@code '0'}至{@code '9'}的ASCII数字字符。
+	 * </p>
 	 * 
 	 * @param s
 	 * @return
@@ -436,7 +439,9 @@ public class StringUtil
 
 		for (int i = start; i < len; i++)
 		{
-			if (!Character.isDigit(s.charAt(i)))
+			char c = s.charAt(i);
+
+			if (c < '0' || c > '9')
 				return false;
 		}
 
